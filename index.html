@@ -1229,6 +1229,30 @@ const PROJECTS = [
         completed: false
       }
     ]
+  },
+  {
+    id: 'marina',
+    name: 'Harbor Point Marina',
+    client: 'Harbor Point Yacht Club',
+    difficulty: 'Specialist',
+    totalReward: 1300,
+    stages: [
+      {
+        id: 'hull',
+        name: 'Stage 1: Yacht Hull at the Slip',
+        desc: 'A 40ft cruiser moored in the swell: exhaust soot on the gelcoat, green slime at the waterline and barnacles on the bottom paint. You can only reach below the waterline when the swell drops, and the sea washes your foam off when it rises. The 0° jet etches gelcoat.',
+        reward: 1300,
+        dirtType: 'facade_hull',
+        skyFrac: 0.1,
+        diff: { hardAdd: 0.05, spotMul: 0, spotKind: 1 },
+        classify: hullClassify,
+        setup: setupHull,
+        drawClean: drawHullClean,
+        update: updateSwell,
+        drawOverlay: drawSwell,
+        completed: false
+      }
+    ]
   }
 ];
 
@@ -1346,12 +1370,13 @@ const MATERIALS = {
   PAINT: { id: 4, name: 'painted aluminium',    roughness: 0.35, adhesion: 0.55, hardMul: 0.85, streakCap: 0.40 },
   TILE:  { id: 5, name: 'glazed pool tile',     roughness: 0.30, adhesion: 0.45, hardMul: 0.85, streakCap: 0.40 },
   TRAVERTINE: { id: 6, name: 'travertine deck', roughness: 0.85, adhesion: 1.1,  hardMul: 1.15, streakCap: 0.30 },
-  STUCCO: { id: 7, name: 'stucco',              roughness: 0.90, adhesion: 1.05, hardMul: 1.05, streakCap: 0.30 }
+  STUCCO: { id: 7, name: 'stucco',              roughness: 0.90, adhesion: 1.05, hardMul: 1.05, streakCap: 0.30 },
+  GELCOAT: { id: 8, name: 'marine gelcoat',     roughness: 0.20, adhesion: 0.5,  hardMul: 0.8,  streakCap: 0.40 }
 };
-const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO];
+const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO, MATERIALS.GELCOAT];
 const AIR_ID = MATERIALS.AIR.id;
-const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0];   // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet
-const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0]; // grime cutting-threshold multiplier by material id
+const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0, 0.62]; // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet; gelcoat etches under the 0deg (and a souped-up 15deg)
+const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0, 0.85]; // grime cutting-threshold multiplier by material id
 
 // Respect the OS "reduce motion" setting for screen shake
 const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1365,17 +1390,18 @@ const SURFACE_SOUND = [
   { f: 1300, q: 3,   g: 5, fm: 1.1,  gm: 0.95 },   // 4 painted aluminium
   { f: 2600, q: 4,   g: 6, fm: 1.15, gm: 0.95 },   // 5 glazed tile
   { f: 220,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 6 travertine
-  { f: 260,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  }    // 7 stucco
+  { f: 260,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 7 stucco
+  { f: 1700, q: 2.5, g: 6, fm: 1.12, gm: 0.95 }    // 8 gelcoat: hollow fibreglass drum
 ];
 
 // Stubborn grime kinds (stored per cell in grid.stubborn): extra cutting threshold, hardness floor, look
-// 1 gum/tar  2 graffiti  3 moss  4 engine oil  5 tire rubber  6 sunscreen  7 pool algae  8 calcium scale
-const KIND_THR   = [0, 0.20, 0.20, 0.05, 0.30, 0.25, 0.10, 0.05, 0.25];
-const KIND_FLOOR = [0, 0.55, 0.50, 0.35, 0.60, 0.60, 0.30, 0.20, 0.60];
-const KIND_ALPHA = [0, 0.97, 0.97, 0.92, 0.95, 0.97, 0.82, 0.80, 0.92];
-const KIND_RGB = [null, [14, 11, 9], [0, 0, 0], [30, 66, 26], [22, 18, 36], [10, 10, 12], [214, 196, 150], [46, 112, 62], [232, 228, 212]];
+// 1 gum/tar  2 graffiti  3 moss  4 engine oil  5 tire rubber  6 sunscreen  7 pool algae  8 calcium scale  9 barnacles
+const KIND_THR   = [0, 0.20, 0.20, 0.05, 0.30, 0.25, 0.10, 0.05, 0.25, 0.33];
+const KIND_FLOOR = [0, 0.55, 0.50, 0.35, 0.60, 0.60, 0.30, 0.20, 0.60, 0.62];
+const KIND_ALPHA = [0, 0.97, 0.97, 0.92, 0.95, 0.97, 0.82, 0.80, 0.92, 0.97];
+const KIND_RGB = [null, [14, 11, 9], [0, 0, 0], [30, 66, 26], [22, 18, 36], [10, 10, 12], [214, 196, 150], [46, 112, 62], [232, 228, 212], [176, 168, 150]];
 const GRAFFITI_PAL = [[239, 68, 68], [250, 204, 21], [56, 189, 248], [217, 70, 239], [34, 197, 94], [249, 115, 22]];
-const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300 }; // seconds @1280x720
+const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300, hull: 280 }; // seconds @1280x720
   // sky cells never hold grime, water or foam and don't count for completion
 
 // Infer the material from the clean artwork colour so physics follows the picture.
@@ -1562,6 +1588,15 @@ class FluidGrimeGrid {
       }
     }
 
+    // Below a waterline (the marina swell) the sea carries runoff away, washes foam off and keeps it soaked
+    if (this.waterY !== undefined) {
+      const r0 = Math.max(0, Math.ceil(this.waterY / GRID_SCALE)), wash = Math.exp(-2.5 * dt);
+      for (let i = r0 * this.gw; i < this.size; i++) {
+        this.water[i] = 0; this.sediment[i] = 0; this.foam[i] *= wash;
+        if (this.material[i] !== AIR_ID) this.moisture[i] = 1;
+      }
+    }
+
     // Water leaves the surface at the bottom edge
     const lastRow = (this.gh - 1) * this.gw;
     for (let x = 0; x < this.gw; x++) {
@@ -1632,7 +1667,7 @@ class FluidGrimeGrid {
     this.splat = { n: 0, r: 0, g: 0, b: 0 }; // dirt stripped this call, colour-weighted, for splatter particles
     // Stall stats for the coach hint: dirty cells under the spray, how many this nozzle can't cut,
     // the cut threshold they need, whether they're foamed, and the most fragile surface among them
-    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0, soakSum: 0, soakN: 0 };
+    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0, soakSum: 0, soakN: 0, under: 0 };
 
     for (let gy = startY; gy <= endY; gy++) {
       for (let gx = startX; gx <= endX; gx++) {
@@ -1640,6 +1675,10 @@ class FluidGrimeGrid {
         if (this.material[i] === AIR_ID) continue; // spray passes through open sky
         const cx = gx * GRID_SCALE + GRID_SCALE/2;
         const cy = gy * GRID_SCALE + GRID_SCALE/2;
+        if (this.waterY !== undefined && cy > this.waterY) { // under the sea: the stream can't reach it
+          if (this.grime[i] > 0.05) st.under++;
+          continue;
+        }
         const dist = Math.hypot(screenX - cx, screenY - cy);
 
         if (dist < effectiveRadius) {
@@ -1823,7 +1862,11 @@ class FluidGrimeGrid {
           // Softening (0..1): how much of its starting hardness the crust has lost to water or foam,
           // so the first pass visibly does something even before the stream can cut it
           const h0 = this.hard0[i], soft = h0 > 0.05 ? Math.min(1, Math.max(0, (h0 - this.hardness[i]) / Math.max(0.12, (h0 - KIND_FLOOR[kd]) * 0.5))) : 0;
-          if (kd) {
+          if (kd === 9) { // barnacle shells: pale crowns with dark openings
+            const hh = (((gx * 2246822519) ^ (gy * 3266489917)) >>> 0) % 9;
+            const col = hh < 2 ? [58, 52, 44] : hh < 6 ? [184, 176, 158] : [214, 208, 192];
+            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
+          } else if (kd) {
             const col = kd === 2 ? GRAFFITI_PAL[this.tint[i] % GRAFFITI_PAL.length] : KIND_RGB[kd];
             d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft)); // fades as it is stripped
           } else {
@@ -2400,6 +2443,142 @@ function vnoise(x, y, scale, seed) { // smooth value noise, 0..1
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
 
+// ---------- Contract 5, Stage 1: Yacht hull at the slip (swell exposes the waterline) ----------
+function hullLayout(w, h) {
+  return cached('hull' + w + 'x' + h, () => {
+    const x1 = w * 0.04, x2 = w * 0.96, deck = h * 0.3, rail = h * 0.33;
+    const boot1 = h * 0.585, boot2 = h * 0.62, keel = h * 0.78;
+    const swellMid = h * 0.67, swellAmp = h * 0.16; // waterline sweeps between about 0.52h (high) and 0.82h (low)
+    const ports = [];
+    for (let k = 0; k < 6; k++) ports.push({ x: w * (0.3 + k * 0.075), y: h * 0.43, r: Math.max(7, h * 0.022) });
+    return { x1, x2, deck, rail, boot1, boot2, keel, swellMid, swellAmp, ports, exhaust: { x: w * 0.1, y: h * 0.5 } };
+  });
+}
+// Bottom edge of the hull at x: a flat run with the bow (right) rising and the stern (left) a little
+function hullBottom(L, px) {
+  const u = (px - L.x1) / (L.x2 - L.x1);
+  if (u < 0 || u > 1) return -1;
+  const bow = u > 0.72 ? Math.pow((u - 0.72) / 0.28, 1.8) : 0, stern = u < 0.08 ? (0.08 - u) / 0.08 : 0;
+  return L.keel - (L.keel - L.deck) * (bow * 0.82 + stern * 0.35);
+}
+function hullClassify(px, py, w, h) {
+  const L = hullLayout(w, h);
+  const bot = hullBottom(L, px);
+  if (bot < 0 || py < L.deck || py > bot) return MATERIALS.AIR;       // sky, distant marina and open water
+  for (const p of L.ports) if (Math.hypot(px - p.x, py - p.y) < p.r) return MATERIALS.GLASS;
+  if (py < L.rail) return MATERIALS.TRIM;                              // stainless rub rail
+  if (py < L.boot1) return MATERIALS.GELCOAT;                          // white topsides
+  return MATERIALS.PAINT;                                              // boot stripe and antifouling bottom paint
+}
+function drawHullClean(c, w, h) {
+  const L = hullLayout(w, h);
+  c.save();
+  const sky = c.createLinearGradient(0, 0, 0, L.swellMid);
+  sky.addColorStop(0, '#7dd3fc'); sky.addColorStop(1, '#e0f2fe');
+  c.fillStyle = sky; c.fillRect(0, 0, w, h);
+  // distant marina: masts, a breakwater and a clubhouse
+  c.fillStyle = '#94a3b8'; c.fillRect(0, h * 0.24, w, h * 0.07);
+  c.fillStyle = '#cbd5e1'; c.fillRect(w * 0.62, h * 0.17, w * 0.16, h * 0.08);
+  c.fillStyle = '#475569'; c.fillRect(w * 0.6, h * 0.16, w * 0.2, h * 0.015);
+  c.strokeStyle = 'rgba(71,85,105,0.7)'; c.lineWidth = 2;
+  for (let k = 0; k < 14; k++) { const x = w * (0.03 + k * 0.071) + Math.sin(k * 3.1) * 12; c.beginPath(); c.moveTo(x, h * 0.25); c.lineTo(x, h * (0.06 + (k % 3) * 0.03)); c.stroke(); }
+  // sea
+  const sea = c.createLinearGradient(0, h * 0.28, 0, h);
+  sea.addColorStop(0, '#0e7490'); sea.addColorStop(1, '#083344');
+  c.fillStyle = sea; c.fillRect(0, h * 0.29, w, h);
+  // hull silhouette
+  const path = () => {
+    c.beginPath(); c.moveTo(L.x1, L.deck);
+    c.lineTo(L.x2, L.deck);
+    for (let x = L.x2; x >= L.x1; x -= 4) c.lineTo(x, hullBottom(L, x));
+    c.closePath();
+  };
+  c.save(); path(); c.clip();
+  const top = c.createLinearGradient(0, L.deck, 0, L.boot1);
+  top.addColorStop(0, '#ffffff'); top.addColorStop(0.7, '#f1f5f9'); top.addColorStop(1, '#dbe4ee');
+  c.fillStyle = top; c.fillRect(0, L.deck, w, L.boot1 - L.deck);
+  c.fillStyle = '#1e3a8a'; c.fillRect(0, L.boot1, w, L.boot2 - L.boot1);           // navy boot stripe
+  c.fillStyle = '#9f1239'; c.fillRect(0, L.boot2, w, h);                           // antifouling red
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(0, L.deck + (L.boot1 - L.deck) * 0.12, w, 3); // gloss highlight
+  c.restore();
+  // stainless rub rail and deck edge
+  const rr = c.createLinearGradient(0, L.deck, 0, L.rail);
+  rr.addColorStop(0, '#e2e8f0'); rr.addColorStop(0.5, '#94a3b8'); rr.addColorStop(1, '#f8fafc');
+  c.fillStyle = rr; c.fillRect(L.x1, L.deck, L.x2 - L.x1 - (L.x2 - L.x1) * 0.02, L.rail - L.deck);
+  // portholes
+  for (const p of L.ports) {
+    c.fillStyle = '#cbd5e1'; c.beginPath(); c.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2); c.fill();
+    const g = c.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.3, 1, p.x, p.y, p.r);
+    g.addColorStop(0, '#bae6fd'); g.addColorStop(1, '#0369a1');
+    c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill();
+  }
+  // name on the topsides
+  c.fillStyle = '#1e3a8a'; c.font = `italic 800 ${Math.round(h * 0.05)}px Georgia, serif`;
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  c.fillText('Sea Lark', L.x1 + (L.x2 - L.x1) * 0.06, h * 0.45);
+  // exhaust outlet at the stern
+  c.fillStyle = '#334155'; c.beginPath(); c.ellipse(L.exhaust.x, L.exhaust.y, 10, 6, 0, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+function setupHull(g, w, h) {
+  const L = hullLayout(w, h);
+  for (let y = 0; y < g.gh; y++) {
+    for (let x = 0; x < g.gw; x++) {
+      const i = y * g.gw + x, m = g.material[i];
+      if (m === AIR_ID) continue;
+      const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+      // green slime band at the waterline (moss-like growth that comes back while wet)
+      const band = Math.abs(py - (L.boot1 + h * 0.02)) / (h * 0.045);
+      if (band < 1 && vnoise(x, y, 5, 21) > 0.25 + band * 0.5) g.setKind(i, 7);
+      // barnacles colonise the bottom paint
+      else if (py > L.boot2 + h * 0.015 && vnoise(x, y, 4, 33) > 0.58) g.setKind(i, 9);
+      // topsides: a chalky haze and a scum line rather than caked mud, a little harder toward the waterline
+      if (m === MATERIALS.GELCOAT.id && !g.stubborn[i]) {
+        const f = (py - L.deck) / (L.boot1 - L.deck);
+        g.grime[i] = Math.min(1, 0.28 + 0.22 * vnoise(x, y, 7, 5) + 0.45 * Math.pow(f, 3));
+        g.hardness[i] = Math.min(1, g.hardness[i] + 0.15 * f);
+      }
+    }
+  }
+  // diesel exhaust soot fanning back from the stern outlet
+  for (let k = 0; k < 22; k++) g.placeBlob(L.exhaust.x + Math.random() * w * 0.12, L.exhaust.y - h * 0.05 + Math.random() * h * 0.1, 6 + Math.random() * 12, 4);
+  // rust and grime weeping down from the rub-rail fittings
+  for (let k = 0; k < 9; k++) {
+    const sx = Math.floor(w * (0.14 + k * 0.095) / GRID_SCALE), len = Math.floor((L.boot1 - L.rail) * (0.25 + Math.random() * 0.4) / GRID_SCALE);
+    for (let j = 0; j < len; j++) for (let dx = -1; dx <= 1; dx++) {
+      const i = (Math.floor(L.rail / GRID_SCALE) + 1 + j) * g.gw + sx + dx;
+      if (i >= 0 && i < g.size && g.material[i] === MATERIALS.GELCOAT.id) { g.grime[i] = Math.min(1, 0.95 - j / len * 0.5 - Math.abs(dx) * 0.2); g.hardness[i] = Math.min(1, g.hardness[i] + 0.1); }
+    }
+  }
+  updateSwell(0, g, w, h);
+}
+// The swell: two slow waves add up to a ~11s rise and fall. Below the waterline the spray can't reach,
+// runoff is carried away and foam is washed off.
+function updateSwell(dt, g, w, h) {
+  const L = hullLayout(w, h);
+  state.swellT = (dt === 0 ? 0 : (state.swellT || 0) + dt);
+  const t = state.swellT;
+  const v = 0.88 * Math.sin(t * 2 * Math.PI / 11 - Math.PI / 2) + 0.12 * Math.sin(t * 2 * Math.PI / 4.3 - Math.PI / 2);
+  g.waterY = L.swellMid - L.swellAmp * v; // starts at the low point so the player sees the whole hull first
+}
+function drawSwell(c, w, h) {
+  const g = fluidGrid;
+  if (!g || g.waterY === undefined) return;
+  const wy = g.waterY, t = state.swellT || 0;
+  c.save();
+  const sea = c.createLinearGradient(0, wy, 0, h);
+  sea.addColorStop(0, 'rgba(14,116,144,0.62)'); sea.addColorStop(0.25, 'rgba(8,80,100,0.8)'); sea.addColorStop(1, 'rgba(8,51,68,0.92)');
+  c.fillStyle = sea;
+  c.beginPath(); c.moveTo(0, h);
+  for (let x = 0; x <= w + 12; x += 12) c.lineTo(x, wy + Math.sin(x * 0.02 + t * 2.2) * 4 + Math.sin(x * 0.051 - t * 3.1) * 2);
+  c.lineTo(w, h); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(240,249,255,0.75)'; c.lineWidth = 2;
+  c.beginPath();
+  for (let x = 0; x <= w + 12; x += 12) c.lineTo(x, wy + Math.sin(x * 0.02 + t * 2.2) * 4 + Math.sin(x * 0.051 - t * 3.1) * 2);
+  c.stroke();
+  c.restore();
+}
+
 // ---------- Contract 3, Stage 1: Heavy-duty municipal bus ----------
 function busLayout(w, h) {
   return cached('bus' + w + 'x' + h, () => {
@@ -2770,6 +2949,7 @@ function loadStage(projectIdx, stageIdx, announce = true) {
   resetStallCoach();
   fluidGrid.recomputeInitial();
   state.finale = null;
+  state.swellT = 0;
   state.beforeShot = snapshotScene();
   state.cueIdx = 0; state.cueLog = [];
 
@@ -3337,6 +3517,14 @@ function updateStallCoach(dt, spraying, nozzleIdx) {
   stallCoach.goodT = cutting ? (stallCoach.goodT || 0) + dt : 0;
   if (stallCoach.goodT > 0.5) hideTip();
   if (spraying && !state.stageFinished) soakHintCheck();
+  // Spraying at dirt that's under the swell: explain once in a while
+  const under = spraying && st && st.under >= 6 && st.under > st.dirty;
+  stallCoach.underT = under ? (stallCoach.underT || 0) + dt : 0;
+  if (stallCoach.underT > 0.8 && !(stallCoach.underCd > 0)) {
+    stallCoach.underT = 0; stallCoach.underCd = 20;
+    showToast('🌊 That part is underwater. Wait for the swell to drop, then work the waterline fast. The sea washes foam off when it rises.', 'tip', 5000);
+  }
+  if (stallCoach.underCd > 0) stallCoach.underCd -= dt;
   if (stallCoach.t < STALL_SECONDS || stallCoach.cooldown > 0 || state.stageFinished) return;
   stallCoach.t = 0;
   const a = stallAdvice(st, nozzleIdx);
@@ -3691,6 +3879,8 @@ function loop(now) {
     if (!state.stageFinished && !modalOpen()) state.stageTime += dt;
 
     if (fluidGrid) {
+      const stg = PROJECTS[state.projectIdx].stages[state.stageIdx];
+      if (stg.update && !modalOpen()) stg.update(dt, fluidGrid, VW, VH);
       if (state.mouse.down && !modalOpen() && !state.finale) {
         const nozzle = NOZZLES[state.nozzleIdx];
         const chips = fluidGrid.applySpray(state.mouse.x, state.mouse.y, nozzle.radius, nozzle.power, nozzle.isSoap,
@@ -3742,6 +3932,7 @@ function loop(now) {
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(damageCanvas, 0, 0, VW, VH);
 
+    { const stg = PROJECTS[state.projectIdx].stages[state.stageIdx]; if (stg.drawOverlay) stg.drawOverlay(ctx, VW, VH); }
     // Overcast tint and rain
     drawWeatherOverlay(dt);
     drawFinaleBand();

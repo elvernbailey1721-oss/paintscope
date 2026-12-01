@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -22,6 +22,8 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `audiotest.js`: engine and grit audio levels, progress cues, mute
 - `wettest.js`: damp look and drying over simulated time
 - `guardtest.js`: frame-rate guard lowers resolution, then turns off the damp layer
+- `hulltest.js`: marina swell, underwater blocking, foam wash-off, nozzle balance, scripted full clear vs par
+- `marinadone.js`: marina contract completion, career stars and save
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -60,6 +62,17 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: wettest passes at desktop, laptop and phone. On simulated time at 1366x768 the strip goes standing water → damp at 79 (dry 118) after 8s → lighter every step → back to 118 by about 36s. guardtest passes. Finale, soak, tip, peek and audio tests pass. Screenshots: `screenshots/wet-drying/`.
 - Cost: headless software rendering at 1366x768 while sweeping the full width is about 45 to 51 fps, against 50 to 57 for M2. That is roughly 10% on a CPU renderer and should be much less on a GPU. **Unverified on real hardware.**
 
+### M4: fifth contract, Harbor Point Marina (branch `m4-marina-contract`, tag `checkpoint/m4-marina-contract`)
+- New contract, unlocked after the Grand Resort: **Yacht Hull at the Slip**, a 40ft cruiser moored in a swell. It is a single "Specialist" stage worth $1300, par 280s at 1280x720.
+- New mechanic, the swell: the waterline rises and falls about every 11s (two summed waves), between 0.51h and 0.83h. Below it the spray can't reach, runoff is carried away, and foam washes off within about a second. The keel is fully exposed only about 20% of the time, so the player has to time the low swell and foam then rinse quickly.
+- New material, gelcoat: the 0° jet etches it. The 15° is safe with the stock pump but etches once the pump is upgraded, which is a deliberate trade-off.
+- New stubborn kind, barnacles: drawn as shell clusters. They need foam first, then the 15° or 25° cuts them. The 25° alone stalls and the stall coach suggests foam.
+- Dirt: a chalky haze on the topsides, a scum line, rust streaks under the rail fittings, exhaust soot at the stern, green slime at the waterline and barnacles on the antifouling paint.
+- A one-time tip (with a cooldown) explains the swell when you spray below the waterline.
+- The stage system now supports optional `update(dt, grid, w, h)` and `drawOverlay(ctx, w, h)` hooks, plus a grid `waterY`.
+- Evidence: hulltest passes at 1920x1080, 1366x768 and 844x390 (touch). It covers the swell range, blocked underwater spray, foam wash-off, nozzle balance, and a scripted player that foams stubborn patches, rinses with 25° and works low during the low swell. That player reached 98% in 743s on desktop (par 630s), 293s on laptop (par 319s) and 83s on phone (par 140s), so 3★ time is reachable with the starting rig. marinadone confirms the contract-complete card, 30/30 career stars and the save row. All earlier suites pass, and the frame rate is unchanged.
+- **Unverified:** how it feels to a person. The swell speed and par are tuned against a scripted player, not human play.
+
 ## Open defects and gaps
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
 - Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
@@ -67,7 +80,8 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. A fifth contract with a new environment archetype (for example a residential driveway with oil stains and a surface-cleaner attachment).
+1. A second marina stage (floating teak dock: soft wood that furs under high pressure, plus gull droppings), then a residential driveway contract with a surface-cleaner attachment.
+2. Make tiptest's spot search deterministic.
 
 ## Approval still required
 - Pushing PR #6's local merge and any milestone branch to GitHub.
