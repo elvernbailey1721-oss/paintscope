@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -26,6 +26,7 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `marinadone.js`: marina contract completion, career stars and save
 - `docktest.js`: teak grain speed and furring, scripted clear, grain tip
 - `scalesim.js`: same scripted player at several window sizes, to check par fairness
+- `surfacetest.js`: surface cleaner purchase, save/load, flat-only rules, real input, speed vs the 25°
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -87,15 +88,28 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: docktest passes at desktop, laptop and phone landscape. It covers grain speed and furring with identical test patches, a scripted clear without damage under 1.5x par, the grain tip from real mouse input, and the "Furred the teak" toast. hulltest and marinadone pass across both stages (33/33 career stars). All earlier suites pass.
 - **Unverified:** the fairness fix makes long jobs on big screens easier for all stages, and the in-game feel needs a human check. With this scripted player there is still about 14% non-linearity between 1366x768 and 1920x1080.
 
+### M6: rotary surface cleaner (branch `m6-surface-cleaner`, tag `checkpoint/m6-surface-cleaner`)
+- New Rig Shop section, "Equipment", with a one-off $650 **20" Rotary Surface Cleaner**. Once bought it becomes slot 6 in the nozzle dock (key 6, wheel or tap).
+- How it plays: a hood with a spinning bar. Coverage is even across the whole 56px radius instead of fading at the edge, it puts down about a quarter of the run-off water (so fewer streaks and less re-soiling), and it throws no splatter. Its cutting power matches the 25°, so baked crust and gum still need foam or a narrower tip. It has no impact, so it can't damage anything. On teak it ignores the grain.
+- It works on flat ground only (walkways, plazas, decks, docks). On wall and hull stages its button is greyed out, key 6 and taps explain why, the wheel skips it, and a stage that loads with it selected switches you to the 25°. Stall tips while holding it give advice as if you were on the 25°.
+- Saved as a new `equipment` field. Older saves without the field load with nothing owned.
+- The reticle shows the hood skirt and the spinning bar, which blurs while spraying.
+- Evidence: surfacetest passes 40/40 at desktop, laptop and phone landscape (touch). It covers buying through the real shop UI, the dock fitting 6 buttons, real mouse and touch cleaning with no damage, the flat-only rules, the wheel, a legacy save and reload + Continue. With the foam-then-rinse scripted player, the cleaner is 1.56–1.68x faster than the 25° on the walkway and the dock at 1366x768 and 1920x1080. The other suites pass (tiptest, peektest, soaktest, finaletest, audiotest, wettest, guardtest, docktest, marinadone). Spraying runs at 48.7 fps against M5's 50.5 in one headless run each, which is within normal run-to-run noise. Screenshots are in `screenshots/surface-cleaner/`.
+- **Balance note (unverified):** with play2's raster sweep and no foam, the cleaner reached 94.8% of the walkway in 90s, against 31% for the 25°. Most of that gap is the 25°'s run-off re-soiling rows below it. That fits what the tool is for, but it may make 3★ too easy on flat stages. It needs a human feel check.
+- **Unverified:** how the spin sound feels (it reuses the spray filter at 380 Hz).
+
 ## Open defects and gaps
+- `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
+- New game in the same page session keeps upgrades and equipment bought earlier (a pre-existing quirk, since `startGame(false)` doesn't reset `UPGRADES`). A page reload clears it.
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
 - Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
 - On phone portrait the before/after image is narrow (portrait aspect, about 100x220 px).
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. A residential driveway contract with a surface-cleaner attachment (a new piece of equipment in the Rig Shop).
-2. Make tiptest's spot search deterministic.
+1. A residential driveway contract built for the surface cleaner: a big oil-stained driveway with tyre marks and a garage door.
+2. Seed `Math.random` in hulltest and tiptest so their runs are repeatable, and investigate the rare hull layout that stalls at 97%.
+3. A new game should reset upgrades and equipment.
 
 ## Approval still required
 - Pushing PR #6's local merge and any milestone branch to GitHub.

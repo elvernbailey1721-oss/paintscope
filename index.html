@@ -190,6 +190,10 @@
   .nozzle-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.8); box-shadow: 0 0 8px rgba(0,0,0,0.5); }
   .nozzle-name { font-size: 12px; font-weight: 700; color: #f8fafc; }
   .nozzle-key { font-size: 11px; color: #94a3b8; font-weight: 600; }
+  .nozzle-btn.unavail { opacity: 0.35; cursor: not-allowed; }
+  .nozzle-btn.unavail:hover { background: rgba(30, 41, 59, 0.9); border-color: #475569; }
+  .shop-sec { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #a78bfa; margin: 6px 0 -4px; }
+  .card.owned { border-color: #7c3aed; }
 
   /* Cutscene Overlay */
   #cutscene-ui {
@@ -982,6 +986,7 @@ function saveGame(over = {}) {
       projectIdx: over.projectIdx ?? state.projectIdx,
       stageIdx: over.stageIdx ?? state.stageIdx,
       upgrades: UPGRADES.map(u => u.level),
+      equipment: EQUIPMENT.map(e => !!e.owned),
       completed: PROJECTS.map(p => p.stages.map(st => !!st.completed)),
       stars: PROJECTS.map(p => p.stages.map(st => st.stars || 0)),
       bonus: PROJECTS.map(p => !!p.bonusPaid),
@@ -1023,6 +1028,7 @@ function applySave(d) {
   (d.upgrades || []).forEach((lv, i) => { if (UPGRADES[i]) UPGRADES[i].level = Math.max(1, Math.min(UPGRADES[i].max, lv | 0)); });
   (d.completed || []).forEach((row, pi) => (row || []).forEach((c, si) => { if (PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].completed = !!c; }));
   (d.bonus || []).forEach((b, pi) => { if (PROJECTS[pi]) PROJECTS[pi].bonusPaid = !!b; });
+  EQUIPMENT.forEach((e, i) => { e.owned = !!(Array.isArray(d.equipment) && d.equipment[i]); });
   (d.last || []).forEach((row, pi) => (row || []).forEach((l, si) => { if (l && PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].last = l; }));
   (d.stars || []).forEach((row, pi) => (row || []).forEach((n, si) => { if (PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].stars = Math.max(0, Math.min(3, n | 0)); }));
 }
@@ -1085,7 +1091,8 @@ const NOZZLES = [
   { id: '15deg', name: '15° Yellow',     color: '#eab308', radius: 26, power: 0.74, rate: 1.0, impact: 0.55, freq: 1650, q: 1.0, desc: 'Heavy stripping for brick, stone & concrete. Can chip glass & trim at the centre of the stream.' },
   { id: '25deg', name: '25° Green',      color: '#22c55e', radius: 42, power: 0.58, rate: 1.0, impact: 0.25, freq: 1200, q: 0.8, desc: 'All-purpose wash. Cuts soft grime; stalls on hard crust. Safe unless the pump is maxed.' },
   { id: '40deg', name: '40° White',      color: '#f8fafc', radius: 62, power: 0.45, rate: 1.0, impact: 0.1,  freq: 850,  q: 0.6, desc: 'Wide, safe rinse for glass & trim. Stalls on baked crust unless pre-soaked with foam.' },
-  { id: 'soap',  name: 'Soft-Wash Foam', color: '#38bdf8', radius: 76, power: 0.05, rate: 1.0, impact: 0,    freq: 620,  q: 0.5, desc: 'Pre-soak: softens baked-on crust and boosts the next rinse. Harmless to glass.', isSoap: true }
+  { id: 'soap',  name: 'Soft-Wash Foam', color: '#38bdf8', radius: 76, power: 0.05, rate: 1.0, impact: 0,    freq: 620,  q: 0.5, desc: 'Pre-soak: softens baked-on crust and boosts the next rinse. Harmless to glass.', isSoap: true },
+  { id: 'surface', name: 'Surface Cleaner', color: '#a78bfa', radius: 56, power: 0.58, rate: 0.75, impact: 0, freq: 380, q: 0.7, surface: true, desc: 'Rotary surface cleaner: a spinning bar under a hood cleans an even, streak-free swath on flat ground. Fast on loose grime; crust still needs foam. Flat ground only.' }
 ];
 
 const WEATHER_STATES = [
@@ -1272,6 +1279,10 @@ const UPGRADES = [
   { id: 'psi',    name: '4200 PSI Hot-Water Skid Pump', desc: '+25% water cutting pressure and hardness penetration per level', level: 1, max: 5, baseCost: 250 },
   { id: 'lance',  name: '28ft Telescopic Carbon Extension Wand', desc: '+20% spray radius & upper-story reach', level: 1, max: 5, baseCost: 280 },
   { id: 'soap',   name: 'Downstream Chem Injector Rig', desc: 'Soft-wash foam dissolves grime 2.5x faster', level: 1, max: 4, baseCost: 220 }
+];
+// One-off attachments bought in the Rig Shop. nozzle = the NOZZLES slot it unlocks.
+const EQUIPMENT = [
+  { id: 'surface', name: '20" Rotary Surface Cleaner', desc: 'A hooded spinning spray bar for walkways, decks and docks. Cleans an even swath with no streaks, much faster than a fan tip on loose grime. Flat ground only; foam crust first.', cost: 650, owned: false, nozzle: 5 }
 ];
 
 // ================= STATE =================
@@ -1675,6 +1686,7 @@ class FluidGrimeGrid {
     const impact = opts.impact || 0;   // damage potency of the nozzle
     const rate0 = opts.rate || 1;      // cutting-speed multiplier
     const grain = opts.grain === undefined ? 0.5 : opts.grain; // 1 = sweeping along the (horizontal) wood grain, 0 = across it
+    const flat = !!opts.flat; // rotary surface cleaner: even coverage under the hood, little run-off
     const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
     const psiBonus = 1 + (UPGRADES[0].level - 1) * 0.25;
     const soapLevel = UPGRADES[2].level;
@@ -1704,10 +1716,10 @@ class FluidGrimeGrid {
         const dist = Math.hypot(screenX - cx, screenY - cy);
 
         if (dist < effectiveRadius) {
-          const falloff = 1 - (dist / effectiveRadius);
+          const falloff = flat ? 1 : 1 - (dist / effectiveRadius);
           const onWood = this.material[i] === WOOD_ID;
           const rate = onWood ? rate0 * (0.6 + 0.8 * grain) : rate0; // with the grain lifts dirt out of the pores
-          this.water[i] += falloff * 0.45;
+          this.water[i] += falloff * (flat ? 0.12 : 0.45);
           this.moisture[i] = 1.0;
 
           // Delicate surfaces: glass and painted trim chip under a high-impact stream
@@ -3062,6 +3074,8 @@ function loadStage(projectIdx, stageIdx, announce = true) {
   fluidGrid = new FluidGrimeGrid(VW, VH, stage.dirtType.startsWith('facade'), classifyCtx, stage.skyFrac || 0, stage);
   if (stage.setup) stage.setup(fluidGrid, VW, VH);
   resetStallCoach();
+  if (!nozzleAvailable(state.nozzleIdx)) state.nozzleIdx = 2; // surface cleaner on a wall stage: back to the 25°
+  buildNozzleDock();
   fluidGrid.recomputeInitial();
   state.finale = null;
   state.swellT = 0;
@@ -3164,6 +3178,14 @@ function spawnSprayParticles(x, y, nozzle) {
   const radius = nozzle.radius * lanceBonus;
   const wind = state.currentWeather.windX * 10;
 
+  if (nozzle.surface) { // the hood keeps the spray in: a little mist and grey water escape at the skirt
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2, spd = 1.5 + Math.random() * 2;
+      pushParticle({ x: x + Math.cos(a) * radius, y: y + Math.sin(a) * radius, vx: Math.cos(a) * spd + wind * 0.3, vy: Math.sin(a) * spd - 0.6,
+        life: 1, decay: 1.6, color: 'rgba(226,232,240,0.55)', size: 2 + Math.random() * 2.5 });
+    }
+    return;
+  }
   if (nozzle.isSoap) {
     for (let i = 0; i < 5; i++) { // foam bubbles drift and float
       const a = Math.random() * Math.PI * 2, d = Math.random() * radius * 0.9;
@@ -3593,8 +3615,10 @@ function stallAdvice(st, cur) {
   const minFrag = fragileArea ? st.minFrag : 9;
   const foamN = NOZZLES.findIndex(n => n.isSoap);
   const foamKey = state.touchInput ? 'Soft-Wash Foam' : 'Soft-Wash Foam (5)';
+  const held = cur, curName = NOZZLES[cur].name;
+  if (NOZZLES[cur].surface) cur = 2; // the cleaner rinses like the 25°: advise as if from there
   // Rinse nozzles that can't hurt this surface, weakest (widest) first
-  const order = NOZZLES.map((n, i) => i).filter(i => !NOZZLES[i].isSoap)
+  const order = NOZZLES.map((n, i) => i).filter(i => !NOZZLES[i].isSoap && nozzleAvailable(i))
     .sort((a, b) => NOZZLES[a].power - NOZZLES[b].power).filter(i => nozzleSafe(i, minFrag));
   const strongerNow = order.find(i => NOZZLES[i].power > NOZZLES[cur].power && nozzleCuts(i, thr, foamed));
   if (!foamed) {
@@ -3602,12 +3626,12 @@ function stallAdvice(st, cur) {
     const withFoam = order.find(i => NOZZLES[i].power >= NOZZLES[cur].power && nozzleCuts(i, thr, true));
     if (withFoam !== undefined && (strongerNow === undefined || fragileArea || withFoam === cur)) {
       return { n: foamN, msg: withFoam === cur
-        ? `💡 Too stubborn for a straight rinse. Pre-soak with ${foamKey}, then come back with ${nozzleLabel(cur)}.`
-        : `💡 Too stubborn for ${NOZZLES[cur].name}. Pre-soak with ${foamKey}, then rinse with ${nozzleLabel(withFoam)}.` };
+        ? `💡 Too stubborn for a straight rinse. Pre-soak with ${foamKey}, then come back with ${nozzleLabel(held)}.`
+        : `💡 Too stubborn for ${curName}. Pre-soak with ${foamKey}, then rinse with ${nozzleLabel(withFoam)}.` };
     }
   }
   if (strongerNow !== undefined) {
-    return { n: strongerNow, msg: `💡 ${NOZZLES[cur].name} can't cut this. Try ${nozzleLabel(strongerNow)}${fragileArea ? ' (safe on this surface)' : ''}.` };
+    return { n: strongerNow, msg: `💡 ${curName} can't cut this. Try ${nozzleLabel(strongerNow)}${fragileArea ? ' (safe on this surface)' : ''}.` };
   }
   const strongerFoamed = order.find(i => NOZZLES[i].power > NOZZLES[cur].power && nozzleCuts(i, thr, true));
   if (strongerFoamed !== undefined && foamed) {
@@ -3721,10 +3745,33 @@ function trackSprayMotion(dt) {
   }
 }
 function sprayGrain() {
+  if (NOZZLES[state.nozzleIdx] && NOZZLES[state.nozzleIdx].surface) return 0.5; // the spinning bar has no direction
   const vx = Math.abs(sprayMotion.vx), vy = Math.abs(sprayMotion.vy), sp = vx + vy;
   if (sp < 40) return 0.5; // holding still: neutral
   const a = vx / sp;
   return Math.max(0, Math.min(1, 0.5 + (a - 0.5) * Math.min(1, (sp - 40) / 120)));
+}
+
+// Surface cleaner reticle: a hood skirt with the spray bar spinning underneath
+let hoodSpin = 0;
+function drawSurfaceHood(dt, r) {
+  const x = state.mouse.x, y = state.mouse.y, on = state.mouse.down && !modalOpen();
+  hoodSpin = (hoodSpin + dt * (on ? 26 : 3)) % (Math.PI * 2);
+  ctx.save();
+  ctx.fillStyle = on ? 'rgba(148,163,184,0.10)' : 'rgba(148,163,184,0.06)';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(30,41,59,0.55)';
+  ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.stroke();
+  ctx.translate(x, y); ctx.rotate(hoodSpin);
+  ctx.strokeStyle = 'rgba(226,232,240,0.7)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-r * 0.86, 0); ctx.lineTo(r * 0.86, 0); ctx.stroke();
+  ctx.fillStyle = '#a78bfa';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * r * 0.86, 0, 3.5, 0, Math.PI * 2); ctx.fill(); }
+  if (on) { // motion blur of the bar
+    ctx.strokeStyle = 'rgba(186,230,253,0.25)'; ctx.lineWidth = 2;
+    for (const s of [0, Math.PI]) { ctx.beginPath(); ctx.arc(0, 0, r * 0.8, s - 0.9, s); ctx.stroke(); }
+  }
+  ctx.restore();
 }
 
 function resetStallCoach() {
@@ -3799,10 +3846,22 @@ function onSurfaceDamage(chips, nozzle) {
   updateRepairHUD();
 }
 
+// Attachments: the surface cleaner only shows once bought, and only runs on flat ground
+function nozzleOwned(i) {
+  const e = EQUIPMENT.find(q => q.nozzle === i);
+  return !e || e.owned;
+}
+function stageIsFlat() {
+  const st = PROJECTS[state.projectIdx] && PROJECTS[state.projectIdx].stages[state.stageIdx];
+  return !!st && !st.dirtType.startsWith('facade');
+}
+function nozzleAvailable(i) {
+  return !!NOZZLES[i] && nozzleOwned(i) && (!NOZZLES[i].surface || stageIsFlat());
+}
 function buildNozzleDock() {
   const dock = document.getElementById('nozzle-dock');
-  dock.innerHTML = NOZZLES.map((n, idx) => `
-    <button class="nozzle-btn ${idx === state.nozzleIdx ? 'active' : ''}${idx === stallCoach.suggest && idx !== state.nozzleIdx ? ' suggest' : ''}" onclick="selectNozzle(${idx})" title="${n.desc}">
+  dock.innerHTML = NOZZLES.map((n, idx) => !nozzleOwned(idx) ? '' : `
+    <button class="nozzle-btn ${idx === state.nozzleIdx ? 'active' : ''}${idx === stallCoach.suggest && idx !== state.nozzleIdx ? ' suggest' : ''}${nozzleAvailable(idx) ? '' : ' unavail'}" onclick="selectNozzle(${idx})" title="${nozzleAvailable(idx) ? n.desc : n.name + ': flat ground only (walkways, decks, docks)'}">
       <span class="nozzle-dot" style="background:${n.color}"></span>
       <span class="nozzle-name">${n.name}</span>
       <span class="nozzle-key">[${idx + 1}]${n.impact >= 0.5 ? ' <span class="nozzle-warn" title="Chips glass & trim">⚠</span>' : ''}</span>
@@ -3811,6 +3870,11 @@ function buildNozzleDock() {
 }
 
 function selectNozzle(idx) {
+  if (!nozzleOwned(idx)) return;
+  if (!nozzleAvailable(idx)) {
+    showToast(`🌀 The ${NOZZLES[idx].name} only works on flat ground: walkways, decks and docks. Use the fan tips on walls and hulls.`, 'tip', 3500);
+    return;
+  }
   const prevNozzle = state.nozzleIdx;
   state.nozzleIdx = idx;
   if (idx === stallCoach.suggest) { stallCoach.suggest = -1; stallCoach.suggestTimer = 0; }
@@ -3902,7 +3966,30 @@ function renderShopModal() {
         </button>
       </div>
     `;
-  }).join('');
+  }).join('') + '<h3 class="shop-sec">Equipment</h3>' + EQUIPMENT.map((e, idx) => `
+      <div class="card${e.owned ? ' owned' : ''}">
+        <div class="card-info">
+          <h3>${e.name}${e.owned ? ' ✓' : ''}</h3>
+          <p>${e.desc}${e.owned ? ` <b style="color:#c4b5fd">Fitted: ${state.touchInput ? 'tap its button' : `press ${e.nozzle + 1}`} on flat ground.</b>` : ''}</p>
+        </div>
+        <button class="primary" ${e.owned || state.cash < e.cost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''} onclick="buyEquipment(${idx})">
+          ${e.owned ? 'OWNED' : `Buy ($${e.cost})`}
+        </button>
+      </div>
+    `).join('');
+}
+
+function buyEquipment(idx) {
+  const e = EQUIPMENT[idx];
+  if (!e || e.owned || state.cash < e.cost) return;
+  state.cash -= e.cost;
+  e.owned = true;
+  saveGame();
+  sound.playChime();
+  updateHUD();
+  renderShopModal();
+  buildNozzleDock();
+  showToast(`🌀 ${e.name} fitted. ${state.touchInput ? 'Tap its button' : `Press ${e.nozzle + 1}`} on walkways, decks and docks for a fast, even, streak-free clean. Foam crust first.`, 'tip', 6000);
 }
 
 function buyUpgrade(idx) {
@@ -3985,10 +4072,12 @@ window.addEventListener('blur', endSpray);
 window.addEventListener('wheel', e => {
   if (state.mode !== 'play' || modalOpen()) return;
   const dir = e.deltaY > 0 ? 1 : -1;
-  selectNozzle((state.nozzleIdx + dir + NOZZLES.length) % NOZZLES.length);
+  let i = state.nozzleIdx;
+  for (let k = 0; k < NOZZLES.length; k++) { i = (i + dir + NOZZLES.length) % NOZZLES.length; if (nozzleAvailable(i)) break; }
+  selectNozzle(i);
 });
 window.addEventListener('keydown', e => {
-  if (e.key >= '1' && e.key <= '5' && !modalOpen()) selectNozzle(parseInt(e.key) - 1);
+  if (e.key >= '1' && e.key <= String(NOZZLES.length) && !modalOpen() && nozzleOwned(parseInt(e.key) - 1)) selectNozzle(parseInt(e.key) - 1);
   if ((e.key === 'Tab' || e.key.toLowerCase() === 'h') && state.mode === 'play' && !modalOpen()) {
     e.preventDefault(); // outside play (menus, modals) Tab moves focus as usual
     triggerDirtScan();
@@ -4029,7 +4118,7 @@ function loop(now) {
         const nozzle = NOZZLES[state.nozzleIdx];
         trackSprayMotion(dt);
         const chips = fluidGrid.applySpray(state.mouse.x, state.mouse.y, nozzle.radius, nozzle.power, nozzle.isSoap,
-          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain() });
+          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain(), flat: !!nozzle.surface });
         if (chips > 0) onSurfaceDamage(chips, nozzle);
         updateStallCoach(dt, true, state.nozzleIdx);
         const sf = fluidGrid.surfaceAt(state.mouse.x, state.mouse.y);
@@ -4152,6 +4241,7 @@ function loop(now) {
     ctx.arc(state.mouse.x, state.mouse.y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (nozzle.surface) drawSurfaceHood(dt, r);
     drawSoakRing(dt, r);
     ctx.beginPath();
     ctx.arc(state.mouse.x, state.mouse.y, 3, 0, Math.PI * 2);
