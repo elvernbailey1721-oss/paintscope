@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -19,6 +19,8 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `finaletest.js`: finishing rinse, before/after card, payout, save, next stage
 - `tiptest.js`: nozzle-stall hint layout and dismissal (desktop, laptop, phone, phone landscape)
 - `peektest.js`: HUD panels fade under the reticle; Tab only scans in play
+- `audiotest.js`: engine and grit audio levels, progress cues, mute
+- `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
 Headless runs must stub `window.guardFrameRate = () => {}`, or software rendering lowers the canvas resolution.
@@ -39,15 +41,24 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: finaletest passes at 1920x1080, 1366x768 and 390x844 (touch). Soak, tip and peek tests pass. Screenshots: `screenshots/restoration-reveal/`.
 - Cost: one pass over the grid per frame, for 1.4s only.
 
+### M2: cleaning audio and progress cues (branch `m2-audio-feedback`, tag `checkpoint/m2-audio-feedback`)
+- Pressure-washer engine: a low synthesized drone that idles quietly during play, gets louder under spray load and bogs down a little (46 to 41 Hz). It revs slightly higher with each PSI upgrade, and it turns off in menus and on the results screen.
+- Dirt-strip grit: a crackle layer whose volume follows how much grime actually comes off each frame, tuned to the surface material. It is silent when the spray is stalled, so you can hear the difference between cutting and stalling.
+- Progress cues at 25, 50, 75 and 90%: a soft two-note bell that climbs with each step, plus a glow pulse on the progress readout. Each cue plays once per stage.
+- Everything goes through a new SFX bus that the Audio mute silences.
+- Evidence: audiotest passes at desktop and laptop. It checks the actual Web Audio gain and frequency values for idle, load, cutting, stall, release, mute and menu, and that each cue fires exactly once. Finale, soak, tip and peek tests pass.
+- Frame rate while spraying at 1366x768 (headless, 3 runs each, two rounds): PR #6 build 56 to 57 fps, M1 54 to 58, M2 53 to 58. No measurable change.
+- **Unverified:** how it sounds. Headless tests check the audio graph, not what a person hears. The mix levels need a listen on real speakers.
+
 ## Open defects and gaps
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
+- Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
 - On phone portrait the before/after image is narrow (portrait aspect, about 100x220 px).
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. Audio and feedback: a material-specific spray tone exists, but there is no dirt-removal "crunch" or progress chimes at 25/50/75%.
-2. Wet surfaces that dry visibly (darker wet clean surface fading back as it dries).
-3. A fifth contract with a new environment archetype (for example a residential driveway with oil stains and a surface-cleaner attachment).
+1. Wet surfaces that dry visibly (darker wet clean surface fading back as it dries).
+2. A fifth contract with a new environment archetype (for example a residential driveway with oil stains and a surface-cleaner attachment).
 
 ## Approval still required
 - Pushing PR #6's local merge and any milestone branch to GitHub.

@@ -68,6 +68,11 @@
   .progress-wrap { width: 190px; height: 14px; background: #0f172a; border-radius: 7px; overflow: hidden; border: 1px solid #334155; }
   .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8, #34d399); transition: width 0.1s linear; }
   .pct-text { font-weight: 800; font-size: 15px; min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; color: #f8fafc; }
+  .pct-text.pop { animation: pctPop 0.7s ease-out; }
+  @keyframes pctPop { 0% { transform: scale(1); color: #f8fafc; } 25% { transform: scale(1.35); color: #6ee7b7; text-shadow: 0 0 12px rgba(52,211,153,0.8); } 100% { transform: scale(1); color: #f8fafc; } }
+  .progress-wrap.pop { animation: barPop 0.7s ease-out; }
+  @keyframes barPop { 0% { box-shadow: 0 0 0 rgba(52,211,153,0); } 25% { box-shadow: 0 0 14px rgba(52,211,153,0.9); } 100% { box-shadow: 0 0 0 rgba(52,211,153,0); } }
+  @media (prefers-reduced-motion: reduce) { .pct-text.pop, .progress-wrap.pop { animation: none; } }
   .cash { color: #34d399; font-weight: 900; font-size: 18px; font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgba(52, 211, 153, 0.3); }
 
   button {
@@ -665,7 +670,68 @@ class SoundEngine {
     const wet = c.createGain(); wet.gain.value = 0.4;
     this.echo.connect(fb); fb.connect(this.echo); this.echo.connect(wet); wet.connect(this.musicFilter);
 
+    // SFX bus: the pressure-washer engine and the gritty crunch of dirt actually coming off
+    this.sfxBus = c.createGain();
+    this.sfxBus.gain.value = 0;
+    this.sfxBus.connect(this.master);
+
+    // Engine: a low two-oscillator drone through a low-pass; it bogs down slightly under load
+    this.motorLP = filt('lowpass', 260, 0.9);
+    this.motorGain = c.createGain(); this.motorGain.gain.value = 0;
+    this.motorA = c.createOscillator(); this.motorA.type = 'sawtooth'; this.motorA.frequency.value = 46;
+    this.motorB = c.createOscillator(); this.motorB.type = 'square'; this.motorB.frequency.value = 92.5;
+    const mbG = c.createGain(); mbG.gain.value = 0.35;
+    this.motorA.connect(this.motorLP); this.motorB.connect(mbG); mbG.connect(this.motorLP);
+    this.motorLP.connect(this.motorGain); this.motorGain.connect(this.sfxBus);
+    lfo(7.5, 1.2, this.motorA.frequency); // piston chug
+    this.motorA.start(); this.motorB.start();
+
+    // Grit: sparse crackle (random clicks that decay), only audible while grime is being stripped
+    const crk = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate), cd = crk.getChannelData(0);
+    for (let i = 0, env = 0, sgn = 1; i < cd.length; i++) {
+      if (Math.random() < 0.0016) { env = 0.5 + Math.random() * 0.5; sgn = -sgn; }
+      env *= 0.985; cd[i] = (Math.random() * 2 - 1) * env * 0.7 + sgn * env * 0.3;
+    }
+    const grit = loop(crk);
+    this.gritFilter = filt('bandpass', 900, 0.9);
+    this.gritGain = c.createGain(); this.gritGain.gain.value = 0;
+    grit.connect(this.gritFilter); this.gritFilter.connect(this.gritGain); this.gritGain.connect(this.sfxBus);
+    grit.start();
+
     this.applyMix(); this.applyWeather(); this.syncMusic();
+  }
+
+  // Engine: idles quietly during play, louder and a little lower under spray load
+  setMotor(on, spraying, psiLevel) {
+    if (!this.ctx || !this.motorGain) return;
+    const now = this.ctx.currentTime, up = 1 + (psiLevel - 1) * 0.06; // a bigger pump revs higher
+    const g = !on ? 0 : spraying ? 0.06 : 0.022;
+    this.motorGain.gain.setTargetAtTime(g, now, spraying ? 0.08 : 0.35);
+    const f = 46 * up * (spraying ? 0.9 : 1);
+    this.motorA.frequency.setTargetAtTime(f, now, 0.25);
+    this.motorB.frequency.setTargetAtTime(f * 2.01, now, 0.25);
+  }
+  // Grit follows how much grime came off this frame (0 when the spray is stalled)
+  setGrit(amount, mat) {
+    if (!this.ctx || !this.gritGain) return;
+    const now = this.ctx.currentTime;
+    this.gritGain.gain.setTargetAtTime(Math.min(0.2, Math.sqrt(Math.max(0, amount)) * 0.2), now, 0.05);
+    const s = SURFACE_SOUND[mat] || SURFACE_SOUND[0];
+    this.gritFilter.frequency.setTargetAtTime(Math.max(500, Math.min(2200, s.f * 3.2)), now, 0.1);
+  }
+  // Progress cue at 25/50/75/90%: a soft two-note bell that climbs with each step
+  playProgress(step) {
+    if (!this.enabled || !this.ctx) return;
+    const c = this.ctx, now = c.currentTime, base = [523.25, 587.33, 659.25, 783.99][step] || 523.25;
+    [[base, 0], [base * 1.5, 0.09]].forEach(([f, d]) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now + d);
+      g.gain.linearRampToValueAtTime(0.09, now + d + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.7);
+      o.connect(g); g.connect(this.sfxBus || c.destination);
+      o.start(now + d); o.stop(now + d + 0.75);
+    });
   }
 
   // Audio = master mute for everything; Music = music only. Fades keep toggles click-free.
@@ -673,6 +739,7 @@ class SoundEngine {
     if (!this.ctx || !this.ambBus) return;
     const now = this.ctx.currentTime;
     this.ambBus.gain.setTargetAtTime(this.enabled ? 1 : 0, now, 0.1);
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.enabled ? 1 : 0, now, 0.05);
     this.musicBus.gain.setTargetAtTime(this.enabled && this.musicOn ? 0.8 : 0, now, 0.2);
   }
 
@@ -2686,6 +2753,7 @@ function loadStage(projectIdx, stageIdx, announce = true) {
   fluidGrid.recomputeInitial();
   state.finale = null;
   state.beforeShot = snapshotScene();
+  state.cueIdx = 0; state.cueLog = [];
 
   // Some contracts force the weather (and lock the manual toggle)
   state.weatherLocked = stage.forceWeather !== undefined;
@@ -2820,6 +2888,7 @@ function spawnShards(x, y, n) {
   }
 }
 
+const PROGRESS_CUES = [25, 50, 75, 90];
 function measureCleanliness() {
   if (!fluidGrid) return;
   let totalGrime = 0;
@@ -2832,6 +2901,19 @@ function measureCleanliness() {
 
   document.getElementById('ui-progress').style.width = `${pct}%`;
   document.getElementById('ui-pct').textContent = `${pct.toFixed(1)}%`;
+
+  // Milestone cues at 25 / 50 / 75 / 90%: a bell and a pulse on the progress readout
+  while (state.cueIdx < PROGRESS_CUES.length && pct >= PROGRESS_CUES[state.cueIdx] && !state.stageFinished) {
+    if (pct < PROGRESS_CUES[state.cueIdx] + 8) { // skip silently if a jump (e.g. resuming) passed it long ago
+      sound.playProgress(state.cueIdx);
+      const el = document.getElementById('ui-pct'), bar = document.getElementById('ui-progress').parentElement;
+      el.classList.remove('pop'); bar.classList.remove('pop'); void el.offsetWidth;
+      el.classList.add('pop'); bar.classList.add('pop');
+      el.dataset.cue = PROGRESS_CUES[state.cueIdx] + '%';
+      state.cueLog.push(PROGRESS_CUES[state.cueIdx]);
+    }
+    state.cueIdx++;
+  }
 
   if (pct >= 98 && !state.stageFinished) {
     completeCurrentStage();
@@ -3580,6 +3662,7 @@ function loop(now) {
   ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, VW, VH);
 
+  if (state.mode !== 'play') sound.setMotor(false, false, 1);
   if (state.mode === 'menu') {
     ctx.fillStyle = '#090d13';
     ctx.fillRect(0, 0, VW, VH);
@@ -3598,10 +3681,14 @@ function loop(now) {
         updateStallCoach(dt, true, state.nozzleIdx);
         const sf = fluidGrid.surfaceAt(state.mouse.x, state.mouse.y);
         sound.setSurface(sf.mat, sf.clean, sf.foamy);
+        sound.setGrit(nozzle.isSoap ? 0 : fluidGrid.splat.n, sf.mat);
         spawnSprayParticles(state.mouse.x, state.mouse.y, nozzle);
       }
 
       if (!(state.mouse.down && !modalOpen())) updateStallCoach(dt, false, state.nozzleIdx);
+      const spraying = state.mouse.down && !modalOpen() && !state.finale;
+      if (!spraying) sound.setGrit(0, 0);
+      sound.setMotor(!modalOpen() && !state.stageFinished, spraying, UPGRADES[0].level);
       fluidGrid.step(dt, state.currentWeather);
       updateFinale(dt);
       fluidGrid.renderToCanvases();
