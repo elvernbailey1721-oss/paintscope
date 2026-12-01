@@ -140,7 +140,7 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - **Unverified:** how the new damage sounds sound to a person.
 
 ## Open defects and gaps
-- `surfacetest.js` hit a Playwright TimeoutError in 2 of about 7 runs, with no failing assertion printed first. Two reruns passed. The cause isn't found yet. It's probably a click on a re-rendered shop button or the Continue button.
+- `surfacetest.js` hit a Playwright TimeoutError twice, both times late in a long back-to-back suite run (right after hulltest and docktest). It passed 6 of 6 times when run alone, including 4 runs in parallel. That points to a 30s action timeout under machine load rather than a game fault, but this isn't proven.
 - The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
 - `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
