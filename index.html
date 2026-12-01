@@ -1272,6 +1272,39 @@ const PROJECTS = [
         completed: false
       }
     ]
+  },
+  {
+    id: 'residence',
+    name: '14 Maple Lane Residence',
+    client: 'Private homeowner',
+    difficulty: 'Residential',
+    totalReward: 1900,
+    stages: [
+      {
+        id: 'driveway',
+        name: 'Stage 1: Two-Car Driveway',
+        desc: 'A big concrete driveway: oil stains under both parking spots, tyre marks up from the street, moss in the expansion joints and black mildew along the lawn. Foam the oil first. Acres of flat concrete: a surface cleaner from the Rig Shop makes short, streak-free work of it.',
+        reward: 1000,
+        dirtType: 'walkway_driveway',
+        diff: { hardAdd: 0, spotMul: 0, spotKind: 1 },
+        classify: drivewayClassify,
+        setup: setupDriveway,
+        drawClean: drawDrivewayClean,
+        completed: false
+      },
+      {
+        id: 'patio',
+        name: 'Stage 2: Brick Paver Patio',
+        desc: 'Clay pavers set in sand, with moss and weeds in the joints and barbecue grease round the grill. The 0° and 15° blow the sand out of the joints: use the 25°, foam or the surface cleaner.',
+        reward: 900,
+        dirtType: 'walkway_patio',
+        diff: { hardAdd: 0, spotMul: 0, spotKind: 1 },
+        classify: patioClassify,
+        setup: setupPatio,
+        drawClean: drawPatioClean,
+        completed: false
+      }
+    ]
   }
 ];
 
@@ -1395,13 +1428,14 @@ const MATERIALS = {
   TRAVERTINE: { id: 6, name: 'travertine deck', roughness: 0.85, adhesion: 1.1,  hardMul: 1.15, streakCap: 0.30 },
   STUCCO: { id: 7, name: 'stucco',              roughness: 0.90, adhesion: 1.05, hardMul: 1.05, streakCap: 0.30 },
   GELCOAT: { id: 8, name: 'marine gelcoat',     roughness: 0.20, adhesion: 0.5,  hardMul: 0.8,  streakCap: 0.40 },
-  WOOD:    { id: 9, name: 'teak decking',       roughness: 0.75, adhesion: 1.2,  hardMul: 0.75, streakCap: 0.30 }
+  WOOD:    { id: 9, name: 'teak decking',       roughness: 0.75, adhesion: 1.2,  hardMul: 0.75, streakCap: 0.30 },
+  SAND:    { id: 10, name: 'paver joint sand',  roughness: 0.95, adhesion: 1.25, hardMul: 0.9,  streakCap: 0.30 }
 };
-const WOOD_ID = 9;
-const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO, MATERIALS.GELCOAT, MATERIALS.WOOD];
+const WOOD_ID = 9, SAND_ID = 10;
+const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO, MATERIALS.GELCOAT, MATERIALS.WOOD, MATERIALS.SAND];
 const AIR_ID = MATERIALS.AIR.id;
-const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0, 0.62, 0.5]; // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet; gelcoat etches under the 0deg (and a souped-up 15deg)
-const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0, 0.85, 0.8]; // grime cutting-threshold multiplier by material id
+const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0, 0.62, 0.5, 0.42]; // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet; gelcoat etches under the 0deg (and a souped-up 15deg)
+const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0, 0.85, 0.8, 0.9]; // grime cutting-threshold multiplier by material id
 
 // Respect the OS "reduce motion" setting for screen shake
 const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1417,7 +1451,8 @@ const SURFACE_SOUND = [
   { f: 220,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 6 travertine
   { f: 260,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 7 stucco
   { f: 1700, q: 2.5, g: 6, fm: 1.12, gm: 0.95 },  // 8 gelcoat: hollow fibreglass drum
-  { f: 420,  q: 1.4, g: 4, fm: 0.9,  gm: 0.95 }    // 9 teak: soft woody thud
+  { f: 420,  q: 1.4, g: 4, fm: 0.9,  gm: 0.95 },   // 9 teak: soft woody thud
+  { f: 150,  q: 0.8, g: 4, fm: 0.92, gm: 1.0  }    // 10 joint sand: dull, gritty hiss
 ];
 
 // Stubborn grime kinds (stored per cell in grid.stubborn): extra cutting threshold, hardness floor, look
@@ -1427,7 +1462,7 @@ const KIND_FLOOR = [0, 0.55, 0.50, 0.35, 0.60, 0.60, 0.30, 0.20, 0.60, 0.62, 0.2
 const KIND_ALPHA = [0, 0.97, 0.97, 0.92, 0.95, 0.97, 0.82, 0.80, 0.92, 0.97, 0.95];
 const KIND_RGB = [null, [14, 11, 9], [0, 0, 0], [30, 66, 26], [22, 18, 36], [10, 10, 12], [214, 196, 150], [46, 112, 62], [232, 228, 212], [176, 168, 150], [238, 236, 226]];
 const GRAFFITI_PAL = [[239, 68, 68], [250, 204, 21], [56, 189, 248], [217, 70, 239], [34, 197, 94], [249, 115, 22]];
-const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300, hull: 280, dock: 230 }; // seconds @1280x720
+const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300, hull: 280, dock: 230, driveway: 210, patio: 250 }; // seconds @1280x720
   // sky cells never hold grime, water or foam and don't count for completion
 
 // Infer the material from the clean artwork colour so physics follows the picture.
@@ -1549,6 +1584,17 @@ class FluidGrimeGrid {
     this.initialGrime = t;
   }
 
+  // A cell has just come clean: whatever lands on it later (rinse streaks, regrowth) is fresh,
+  // loose dirt, not the gum / oil / baked crust that was stripped off. Without this a light
+  // streak on a cleaned oil or moss cell came back with the old kind's hardness and threshold,
+  // and long jobs on big flat stages stalled just short of 98%.
+  markClean(i) {
+    this.cooldown[i] = CLEAN_GRACE;
+    this.stubborn[i] = 0;
+    this.hardness[i] = Math.min(this.hardness[i], 0.35);
+    this.hard0[i] = this.hardness[i];
+  }
+
   // Paint one cell with a stubborn kind (never on open sky or windows)
   setKind(i, kind, tint = -1) {
     const m = this.material[i];
@@ -1605,7 +1651,7 @@ class FluidGrimeGrid {
         if (this.grime[i] > 0) {
           const d = Math.min(this.grime[i], 0.02 * soapLevel * this.foam[i] * (1 - this.hardness[i] * 0.5) * dt);
           this.grime[i] -= d;
-          if (this.grime[i] < 0.05) this.cooldown[i] = CLEAN_GRACE;
+          if (this.grime[i] < 0.05) this.markClean(i);
         }
         this.foam[i] = Math.max(0, this.foam[i] - (0.01 + rainRate * 0.08) * dt);
       }
@@ -1732,7 +1778,7 @@ class FluidGrimeGrid {
               if (before < 0.5 && this.damage[i] >= 0.5) {
                 chips++;
                 this.chipMat = this.material[i];
-                if (chips % 6 === 1 && this.cracks.length < 80) this.cracks.push({ x: cx, y: cy, s: Math.random() * 1000 });
+                if (chips % 6 === 1 && this.cracks.length < 80 && this.material[i] !== SAND_ID) this.cracks.push({ x: cx, y: cy, s: Math.random() * 1000 });
               }
             }
           }
@@ -1780,7 +1826,7 @@ class FluidGrimeGrid {
                 this.splat.n += detached; this.splat.r += col[0] * detached; this.splat.g += col[1] * detached; this.splat.b += col[2] * detached;
               }
               this.grime[i] -= detached;
-              if (this.grime[i] < 0.05) this.cooldown[i] = CLEAN_GRACE;
+              if (this.grime[i] < 0.05) this.markClean(i);
               this.sediment[i] += detached * (this.stubborn[i] ? 0.3 : 0.9); // dissolved oil / paint doesn't redeposit as mud
             }
             this.foam[i] = Math.max(0, this.foam[i] - falloff * 0.09); // clear-water rinse strips foam
@@ -1811,6 +1857,7 @@ class FluidGrimeGrid {
         const i = gy * this.gw + gx;
         const dm = this.damage[i];
         if (dm <= 0.05) continue;
+        if (dm >= 0.5 && this.material[i] === SAND_ID) { px[i] = packRGBA(28, 22, 16, 0.85); continue; } // sand blasted out: an empty, dark joint
         if (dm >= 0.5) {
           const h = (((gx * 2654435761) ^ (gy * 40503)) >>> 0) % 7;
           px[i] = h < 3 ? packRGBA(241, 245, 249, 0.9) : h < 5 ? packRGBA(15, 23, 42, 0.75) : packRGBA(148, 163, 184, 0.65);
@@ -2704,6 +2751,177 @@ function setupDock(g, w, h) {
   for (const [x, y] of L.pilings) for (let k = 0; k < 4; k++) g.placeBlob(x + (Math.random() - 0.5) * 80, y + (y < h / 2 ? 1 : -1) * (20 + Math.random() * 50), 5 + Math.random() * 6, 10);
   // rust bleeding from the cleats
   for (const [x, y] of L.cleats) for (let k = 0; k < 3; k++) g.placeBlob(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 16, 6 + Math.random() * 6, 4);
+}
+
+// ---------- Contract 6, Stage 1: Two-car driveway (top-down; garage at the top, street at the bottom) ----------
+function drivewayLayout(w, h) {
+  return cached('drive' + w + 'x' + h, () => {
+    const x1 = w * 0.13, x2 = w * 0.87, y1 = h * 0.13, y2 = h * 0.97, cx = w / 2;
+    const rows = 4, slabH = (y2 - y1) / rows, jw = Math.max(5, h * 0.008);
+    const joints = { xs: [cx], ys: [] }; for (let k = 1; k < rows; k++) joints.ys.push(y1 + k * slabH);
+    const spots = [[w * 0.315, y1 + (y2 - y1) * 0.27], [w * 0.685, y1 + (y2 - y1) * 0.27]];
+    const tw = (x2 - x1) * 0.115; // wheel track offset from the car's centre line
+    const drain = [cx - w * 0.06, y2 - h * 0.075, w * 0.12, h * 0.03];
+    return { x1, x2, y1, y2, cx, rows, slabH, jw, joints, spots, tw, drain, oilR: Math.max(26, h * 0.06) };
+  });
+}
+function drivewayClassify(px, py, w, h) {
+  const L = drivewayLayout(w, h);
+  if (py < L.y1) return MATERIALS.AIR;                       // house and garage door
+  if (px < L.x1 || px > L.x2) return MATERIALS.AIR;          // lawn either side
+  if (inBox(px, py, ...L.drain)) return MATERIALS.TRIM;      // steel trench drain
+  return MATERIALS.STONE;                                     // broom-finish concrete
+}
+function drawDrivewayClean(c, w, h) {
+  const L = drivewayLayout(w, h);
+  c.save();
+  // lawn
+  const lawn = c.createLinearGradient(0, 0, w, 0);
+  lawn.addColorStop(0, '#3f7d2c'); lawn.addColorStop(0.5, '#4d8f34'); lawn.addColorStop(1, '#3f7d2c');
+  c.fillStyle = lawn; c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(190,242,100,0.25)'; c.lineWidth = 1.5;
+  for (let k = 0; k < 420; k++) { const x = hash2(k, 1, 61) * w, y = hash2(k, 2, 61) * h; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 2 - hash2(k, 3, 61) * 4, y - 6); c.stroke(); }
+  // house front and garage door
+  c.fillStyle = '#e7dcc8'; c.fillRect(0, 0, w, L.y1);
+  c.fillStyle = '#7c2d12'; c.fillRect(0, 0, w, L.y1 * 0.22);
+  const gx = L.x1 + (L.x2 - L.x1) * 0.04, gw = (L.x2 - L.x1) * 0.92, gy = L.y1 * 0.34, gh = L.y1 * 0.66;
+  c.fillStyle = '#f8fafc'; c.fillRect(gx, gy, gw, gh);
+  c.strokeStyle = 'rgba(100,116,139,0.55)'; c.lineWidth = 2;
+  for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(gx, gy + gh * k / 4); c.lineTo(gx + gw, gy + gh * k / 4); c.stroke(); }
+  for (let k = 1; k < 8; k++) { c.beginPath(); c.moveTo(gx + gw * k / 8, gy); c.lineTo(gx + gw * k / 8, gy + gh); c.stroke(); }
+  c.fillStyle = '#334155'; c.fillRect(gx, gy + gh - 3, gw, 3);
+  // concrete slabs: warm grey with a broom finish and fine speckle
+  const conc = c.createLinearGradient(0, L.y1, 0, L.y2);
+  conc.addColorStop(0, '#d6d3cd'); conc.addColorStop(1, '#c9c5bd');
+  c.fillStyle = conc; c.fillRect(L.x1, L.y1, L.x2 - L.x1, L.y2 - L.y1);
+  c.strokeStyle = 'rgba(120,113,108,0.10)'; c.lineWidth = 1;
+  for (let x = L.x1 + 3; x < L.x2; x += 4) { c.beginPath(); c.moveTo(x, L.y1); c.lineTo(x + 1, L.y2); c.stroke(); }
+  c.fillStyle = 'rgba(87,83,78,0.18)';
+  for (let k = 0; k < 1600; k++) c.fillRect(L.x1 + hash2(k, 5, 62) * (L.x2 - L.x1), L.y1 + hash2(k, 6, 62) * (L.y2 - L.y1), 1.5, 1.5);
+  // expansion joints and the slab edges
+  c.strokeStyle = 'rgba(68,64,60,0.75)'; c.lineWidth = L.jw * 0.6;
+  for (const x of L.joints.xs) { c.beginPath(); c.moveTo(x, L.y1); c.lineTo(x, L.y2); c.stroke(); }
+  for (const y of L.joints.ys) { c.beginPath(); c.moveTo(L.x1, y); c.lineTo(L.x2, y); c.stroke(); }
+  c.strokeStyle = 'rgba(41,37,36,0.35)'; c.lineWidth = 3; c.strokeRect(L.x1, L.y1, L.x2 - L.x1, L.y2 - L.y1);
+  // trench drain
+  const [dx, dy, dw, dh] = L.drain;
+  c.fillStyle = '#475569'; c.fillRect(dx, dy, dw, dh);
+  c.fillStyle = '#1e293b'; for (let x = dx + 4; x < dx + dw - 3; x += 7) c.fillRect(x, dy + 3, 3, dh - 6);
+  // kerb and street
+  c.fillStyle = '#a8a29e'; c.fillRect(0, L.y2, w, h - L.y2);
+  c.restore();
+}
+function setupDriveway(g, w, h) {
+  const L = drivewayLayout(w, h);
+  const nearJoint = (px, py) => L.joints.xs.some(x => Math.abs(px - x) < L.jw) || L.joints.ys.some(y => Math.abs(py - y) < L.jw);
+  for (let y = 0; y < g.gh; y++) for (let x = 0; x < g.gw; x++) {
+    const i = y * g.gw + x;
+    if (g.material[i] !== MATERIALS.STONE.id) continue;
+    const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+    // weathering: greyer in the middle, darker toward the lawn where water sits
+    const edge = Math.min(px - L.x1, L.x2 - px) / (L.x2 - L.x1);
+    g.grime[i] = Math.min(1, 0.5 + 0.25 * vnoise(x, y, 11, 71) + Math.max(0, 0.08 - edge) * 5);
+    if (nearJoint(px, py) && vnoise(x, y, 3, 72) > 0.42) g.setKind(i, 3);                   // moss in the joints
+    else if (edge < 0.05 && vnoise(x, y, 4, 73) > 0.45) g.setKind(i, 3);                     // black mildew along the lawn
+  }
+  // oil stains under each parking spot: a big soaked patch plus drips
+  for (const [sx, sy] of L.spots) {
+    for (let k = 0; k < 9; k++) g.placeBlob(sx + (Math.random() - 0.5) * L.oilR * 1.4, sy + (Math.random() - 0.5) * L.oilR * 0.9, L.oilR * (0.3 + Math.random() * 0.25), 4);
+    for (let k = 0; k < 6; k++) g.placeBlob(sx + (Math.random() - 0.5) * L.oilR * 3, sy + L.oilR + Math.random() * L.oilR * 3, 4 + Math.random() * 5, 4);
+  }
+  // tyre marks from the street to each spot: broken streaks along both wheel tracks
+  for (const [sx, sy] of L.spots) for (const side of [-1, 1]) {
+    const tx = sx + side * L.tw;
+    for (let py = sy + L.oilR * 0.6; py < L.y2 - 8; py += 6) {
+      if (vnoise(tx, py, 40, 74 + side) < 0.45) continue;
+      g.placeBlob(tx + Math.sin(py * 0.01) * 6, py, 3.5 + Math.random() * 2, 5);
+    }
+  }
+  // scuffed rubber is a translucent smear, not a solid black stripe
+  for (let i = 0; i < g.size; i++) if (g.stubborn[i] === 5) g.grime[i] = 0.35 + 0.25 * hash2(i, 7, 75);
+}
+
+// ---------- Contract 6, Stage 2: Brick paver patio (running bond, sand joints) ----------
+function patioLayout(w, h) {
+  return cached('patio' + w + 'x' + h, () => {
+    const y1 = h * 0.12, bh = Math.max(24, Math.round(h * 0.045)), bw = bh * 2, jw = 5;
+    const grill = [w * 0.76, y1 + (h - y1) * 0.36, Math.max(46, h * 0.1)];
+    const planters = [[w * 0.12, y1 + (h - y1) * 0.18, Math.max(26, h * 0.05)], [w * 0.12, h - (h - y1) * 0.14, Math.max(26, h * 0.05)], [w * 0.46, h - (h - y1) * 0.12, Math.max(22, h * 0.04)]];
+    return { y1, bh, bw, jw, grill, planters };
+  });
+}
+function patioJoint(px, py, L) {
+  const ry = py - L.y1, row = Math.floor(ry / L.bh);
+  if (ry - row * L.bh < L.jw) return true;
+  const off = row % 2 ? L.bw / 2 : 0, cx = (px + off) % L.bw;
+  return cx < L.jw;
+}
+function patioClassify(px, py, w, h) {
+  const L = patioLayout(w, h);
+  if (py < L.y1) return MATERIALS.AIR;                                                     // house wall and sliding door
+  for (const [x, y, r] of L.planters) if (Math.hypot(px - x, py - y) < r) return MATERIALS.AIR; // terracotta planters
+  const [gx, gy, gr] = L.grill, d = Math.hypot(px - gx, py - gy);
+  if (d < gr * 0.42) return MATERIALS.AIR;                                                 // the kettle grill itself
+  if (d < gr) return MATERIALS.STONE;                                                      // concrete grill pad
+  return patioJoint(px, py, L) ? MATERIALS.SAND : MATERIALS.STONE;                          // clay pavers and their sand joints
+}
+function drawPatioClean(c, w, h) {
+  const L = patioLayout(w, h);
+  c.save();
+  // house wall with a sliding door
+  c.fillStyle = '#d8cfc0'; c.fillRect(0, 0, w, L.y1);
+  c.fillStyle = '#94a3b8'; c.fillRect(w * 0.3, L.y1 * 0.15, w * 0.3, L.y1 * 0.85);
+  c.fillStyle = '#cbd5e1'; c.fillRect(w * 0.31, L.y1 * 0.2, w * 0.135, L.y1 * 0.8); c.fillRect(w * 0.455, L.y1 * 0.2, w * 0.135, L.y1 * 0.8);
+  // sand bed, then the pavers in running bond
+  c.fillStyle = '#d6c49a'; c.fillRect(0, L.y1, w, h - L.y1);
+  const tones = ['#a5452c', '#b4523a', '#9a3f2a', '#ad4c33', '#bf5d40', '#93402b'];
+  for (let row = 0, y = L.y1; y < h; row++, y += L.bh) {
+    const off = row % 2 ? L.bw / 2 : 0;
+    for (let x = -off; x < w; x += L.bw) {
+      const k = Math.floor(hash2(Math.round(x), row, 81) * tones.length);
+      c.fillStyle = tones[k];
+      c.fillRect(x + L.jw, y + L.jw, L.bw - L.jw, L.bh - L.jw);
+      c.fillStyle = 'rgba(255,237,213,0.10)'; c.fillRect(x + L.jw, y + L.jw, L.bw - L.jw, 2);
+      c.fillStyle = 'rgba(69,26,3,0.15)'; c.fillRect(x + L.jw, y + L.bh - 2, L.bw - L.jw, 2);
+    }
+  }
+  // grill pad and kettle grill
+  const [gx, gy, gr] = L.grill;
+  c.fillStyle = '#cfcac2'; c.beginPath(); c.arc(gx, gy, gr, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(68,64,60,0.4)'; c.lineWidth = 2; c.stroke();
+  const kg = c.createRadialGradient(gx - gr * 0.12, gy - gr * 0.12, 2, gx, gy, gr * 0.42);
+  kg.addColorStop(0, '#475569'); kg.addColorStop(1, '#0f172a');
+  c.fillStyle = kg; c.beginPath(); c.arc(gx, gy, gr * 0.42, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#94a3b8'; c.beginPath(); c.arc(gx, gy, gr * 0.07, 0, Math.PI * 2); c.fill();
+  // planters with greenery
+  for (const [x, y, r] of L.planters) {
+    const pg = c.createRadialGradient(x, y, r * 0.2, x, y, r);
+    pg.addColorStop(0, '#c2410c'); pg.addColorStop(1, '#7c2d12');
+    c.fillStyle = pg; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#3f6212'; c.beginPath(); c.arc(x, y, r * 0.78, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#65a30d';
+    for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2; c.beginPath(); c.ellipse(x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4, r * 0.28, r * 0.13, a, 0, Math.PI * 2); c.fill(); }
+  }
+  c.restore();
+}
+function setupPatio(g, w, h) {
+  const L = patioLayout(w, h);
+  for (let y = 0; y < g.gh; y++) for (let x = 0; x < g.gw; x++) {
+    const i = y * g.gw + x, m = g.material[i];
+    if (m === AIR_ID) continue;
+    const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+    // shade from the house and the planters keeps the top-left damp: greener there
+    const shade = Math.max(0, 1 - (py - L.y1) / (h * 0.5)) * Math.max(0, 1 - px / (w * 0.7));
+    g.grime[i] = Math.min(1, 0.5 + 0.25 * vnoise(x, y, 9, 91) + shade * 0.2);
+    if (m === SAND_ID && vnoise(x, y, 4, 92) > 0.62 - shade * 0.35) g.setKind(i, 3);                // moss and weeds in the joints
+    else if (m !== SAND_ID && shade > 0.35 && vnoise(x, y, 6, 93) > 0.7) g.setKind(i, 3);          // green film on shaded pavers
+  }
+  // barbecue grease: a ring of drips round the grill, heavier on the side the cook stands
+  const [gx, gy, gr] = L.grill;
+  for (let k = 0; k < 16; k++) {
+    const a = Math.PI * (0.5 + (Math.random() - 0.5) * 1.6), d = gr * (0.45 + Math.random() * 0.9);
+    g.placeBlob(gx + Math.cos(a) * d, gy + Math.sin(a) * d, 5 + Math.random() * 8, 4);
+  }
 }
 
 // ---------- Contract 3, Stage 1: Heavy-duty municipal bus ----------
@@ -3840,8 +4058,10 @@ function onSurfaceDamage(chips, nozzle) {
   sound.playDamage();
   addShake(7);
   try { if (navigator.vibrate) navigator.vibrate(35); } catch (e) {}
-  const what = { 1: 'Chipped the glass', 2: 'Scuffed the trim', 4: 'Scuffed the paint', 8: 'Etched the gelcoat', 9: 'Furred the teak' }[fluidGrid && fluidGrid.chipMat] || 'Surface damaged';
-  const fix = fluidGrid && fluidGrid.chipMat === WOOD_ID ? 'use the 25°/40° along the grain, or foam' : 'use the 40° White or foam on delicate surfaces';
+  const what = { 1: 'Chipped the glass', 2: 'Scuffed the trim', 4: 'Scuffed the paint', 8: 'Etched the gelcoat', 9: 'Furred the teak', 10: 'Blew the sand out of the joints' }[fluidGrid && fluidGrid.chipMat] || 'Surface damaged';
+  const fix = fluidGrid && fluidGrid.chipMat === WOOD_ID ? 'use the 25°/40° along the grain, or foam'
+    : fluidGrid && fluidGrid.chipMat === SAND_ID ? 'keep the 0° and 15° off paver joints: use the 25°, the surface cleaner or foam'
+    : 'use the 40° White or foam on delicate surfaces';
   showToast(`⚠ ${what}! −$${cost} repair — ${fix}`, true);
   updateRepairHUD();
 }

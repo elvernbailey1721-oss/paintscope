@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -27,6 +27,7 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `docktest.js`: teak grain speed and furring, scripted clear, grain tip
 - `scalesim.js`: same scripted player at several window sizes, to check par fairness
 - `surfacetest.js`: surface cleaner purchase, save/load, flat-only rules, real input, speed vs the 25°
+- `restest.js`: residential contract: unlock, joint-sand damage, scripted clears vs par, real-input damage toast, contract completion
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -98,7 +99,18 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - **Balance note (unverified):** with play2's raster sweep and no foam, the cleaner reached 94.8% of the walkway in 90s, against 31% for the 25°. Most of that gap is the 25°'s run-off re-soiling rows below it. That fits what the tool is for, but it may make 3★ too easy on flat stages. It needs a human feel check.
 - **Unverified:** how the spin sound feels (it reuses the spray filter at 380 Hz).
 
+### M7: residential contract (branch `m7-residence`, tag `checkpoint/m7-residence`)
+- Contract 6 is **14 Maple Lane Residence**. It unlocks after the marina and pays $1,900.
+  - **Stage 1, Two-Car Driveway:** a top-down concrete driveway with a lawn either side and a garage door at the top. Oil stains sit under both parking spots, translucent tyre marks run up from the street, moss grows in the expansion joints and black mildew runs along the lawn. A steel trench drain is near the kerb. Par 210s at 1280x720.
+  - **Stage 2, Brick Paver Patio:** clay pavers in running bond with a new material, **joint sand**. The 0° and 15° blow the sand out, which leaves a dark empty joint, costs a repair fee and shows the toast "Blew the sand out of the joints". The 25° is safe unless the pump is maxed (like glass), and the surface cleaner is always safe. Moss grows in the joints and on the shaded pavers, and barbecue grease surrounds a kettle grill on its concrete pad. Planters stand on the pavers. Par 250s.
+  - Both stages count as flat ground, so the surface cleaner works on them. The stage text points the player to it.
+- **Defect found and fixed (affects every stage):** a cleaned cell kept its stubborn kind and hardness. When a light rinse streak later landed on a cell that had been oil, moss or tyre rubber, it came back with that kind's colour, hardness and extra cut threshold. On the 1920x1080 driveway this held the scripted player at 97.4–97.8% for over 1,500s in 4 of 4 runs. Now, when a cell comes clean (`markClean`), it drops its kind and its hardness falls to at most 0.35, so later deposits are loose silt. Older stages at 1366x768 are within ±2% of M6 with scalesim (walkway 368–378s, promenade, pool deck and courtyard unchanged), so par behaviour is preserved.
+- **Remaining tail behaviour (by design, but noted):** after spot work, rinse water still leaves light streaks on clean concrete below it. On 1920x1080 the naive spot-chasing bot still stalls near 98% in about half its runs, but one top-to-bottom finishing rinse at 96.5% clears it in about 60s in 3 of 3 runs. restest's bot therefore does that finishing rinse, as a player would. Whether real players realise they need it is **unverified**. A hint for it could help.
+- Evidence: restest passes at desktop, laptop and phone landscape (touch). With the 25° and foam, the driveway takes 484s / 229s / 80s against par 473s / 239s / 105s, and the patio takes 624s / 285s / 91s against par 563s / 285s / 125s, all with no damage. The 15° blows out sand, and the 25° and the cleaner don't. Real mouse input with the 15° shows the sand toast. Clearing both stages completes the contract (39/39 career stars) and saves it. With the surface cleaner, the bot is about 1.3–1.6x faster on both stages. All other suites pass: tiptest, peektest, soaktest, finaletest, audiotest, wettest, guardtest, hulltest, docktest, surfacetest (one run hit a Playwright TimeoutError and the rerun passed) and marinadone (now 33/39 before the new contract). Spraying runs at 49.3 fps, the same as before. Screenshots are in `screenshots/residence/`.
+- **Unverified:** the art is functional but simple (blocky oil, plain garage door), and the sand-blow sound reuses the stone hiss.
+
 ## Open defects and gaps
+- The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
 - `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
 - New game in the same page session keeps upgrades and equipment bought earlier (a pre-existing quirk, since `startGame(false)` doesn't reset `UPGRADES`). A page reload clears it.
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
@@ -107,7 +119,7 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. A residential driveway contract built for the surface cleaner: a big oil-stained driveway with tyre marks and a garage door.
+1. A "finish with a top-down rinse" hint when progress stalls above 95% with only light streaks left.
 2. Seed `Math.random` in hulltest and tiptest so their runs are repeatable, and investigate the rare hull layout that stalls at 97%.
 3. A new game should reset upgrades and equipment.
 
