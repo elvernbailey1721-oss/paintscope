@@ -358,6 +358,28 @@
   .res-total { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 2px 4px; font-size: 18px; font-weight: 800; }
   .res-total strong { color: #34d399; font-size: 28px; }
   .res-clean { color: #94a3b8; font-size: 13px; margin-top: 6px; text-align: left; }
+  /* Before / after comparison on the results card: drag the divider */
+  .compare { position: relative; margin: 4px auto 14px; border-radius: 12px; overflow: hidden; border: 1px solid #334155;
+    touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; line-height: 0; max-width: 100%; width: fit-content; }
+  .compare canvas { display: block; position: static; inset: auto; width: auto; height: auto; max-width: 100%; max-height: min(30vh, 260px); touch-action: none; }
+  @media (max-height: 900px) {
+    #results-modal .modal { padding: 18px 24px; }
+    #results-modal .stars { font-size: 34px; margin: 0 0 10px; }
+    #results-modal .res-row { padding: 6px 2px; }
+    #results-modal .res-total { padding-top: 8px; }
+    #results-modal .modal-footer { margin-top: 12px !important; }
+    #results-modal p.sub { margin-bottom: 6px !important; }
+    .compare { margin-bottom: 8px; }
+    .compare canvas { max-height: min(26vh, 220px); }
+  }
+  .compare .cmp-tag { position: absolute; top: 8px; padding: 3px 8px; border-radius: 6px; font: 700 11px system-ui, sans-serif;
+    line-height: 1.4; letter-spacing: 0.08em; background: rgba(15,23,42,0.78); color: #e2e8f0; pointer-events: none; }
+  .compare .cmp-tag.before { left: 8px; } .compare .cmp-tag.after { right: 8px; color: #7dd3fc; }
+  .compare .cmp-bar { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #f8fafc;
+    box-shadow: 0 0 10px rgba(125,211,252,0.9); pointer-events: none; }
+  .compare .cmp-bar::after { content: '⇆'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 28px; height: 28px; border-radius: 50%; background: #f8fafc; color: #0f172a; font: 700 15px/28px system-ui, sans-serif; text-align: center; }
+
 
   #hint {
     position: fixed;
@@ -462,6 +484,11 @@
     <h2 id="res-title">Stage Complete</h2>
     <p class="sub" id="res-sub" style="margin-bottom:12px;"></p>
     <div id="res-stars" class="stars"></div>
+    <div class="compare" id="res-compare">
+      <canvas id="res-compare-cv"></canvas>
+      <span class="cmp-tag before">BEFORE</span><span class="cmp-tag after">AFTER</span>
+      <div class="cmp-bar" id="res-compare-bar"></div>
+    </div>
     <div id="res-rows" class="res-rows"></div>
     <div class="res-total"><span>Total payout</span><strong id="res-total">$0</strong></div>
     <div class="res-clean" id="res-clean"></div>
@@ -2657,6 +2684,8 @@ function loadStage(projectIdx, stageIdx, announce = true) {
   if (stage.setup) stage.setup(fluidGrid, VW, VH);
   resetStallCoach();
   fluidGrid.recomputeInitial();
+  state.finale = null;
+  state.beforeShot = snapshotScene();
 
   // Some contracts force the weather (and lock the manual toggle)
   state.weatherLocked = stage.forceWeather !== undefined;
@@ -2850,8 +2879,120 @@ function completeCurrentStage() {
   updateHUD();
   // Save already pointing at the NEXT stage, so a reload while the results are open resumes correctly
   saveGame({ stageIdx: hasNextStage ? state.stageIdx + 1 : state.stageIdx });
-  showResults(r, stage, proj);
+  // A short finishing rinse sweeps across the surface first, then the results open
+  state.finale = { t: 0, dur: REDUCED_MOTION ? 0.4 : 1.4, r, stage, proj, spark: 0 };
+  hideTip();
 }
+
+// Composite of the surface as it looks now (artwork, grime, damage), scaled down for the results card
+function snapshotScene() {
+  if (!fluidGrid) return null;
+  fluidGrid.renderToCanvases();
+  const w = Math.min(640, VW), h = Math.round(w * VH / VW);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.drawImage(cleanCanvas, 0, 0, w, h);
+  x.imageSmoothingEnabled = false;
+  x.drawImage(dirtCanvas, 0, 0, w, h);
+  x.imageSmoothingEnabled = true;
+  x.drawImage(damageCanvas, 0, 0, w, h);
+  return c;
+}
+
+// Finishing rinse: a bright diagonal band crosses the screen; behind it the leftover specks,
+// runoff and foam rinse away. Surface damage stays, so the after shot is honest about chips.
+function updateFinale(dt) {
+  const f = state.finale;
+  if (!f) return;
+  f.t += dt;
+  const g = fluidGrid, k = Math.min(1, f.t / f.dur);
+  const span = VW + VH * 0.5, band = f.t >= f.dur ? 1e9 : -VH * 0.5 + span * 1.15 * k; // band position along x + y/2
+  const TAIL = 60; // px behind the band where the surface is fully rinsed
+  if (g) {
+    for (let gy = 0; gy < g.gh; gy++) {
+      const lim = Math.floor((band - gy * GRID_SCALE * 0.5) / GRID_SCALE);
+      if (lim < 0) continue;
+      const row = gy * g.gw, end = Math.min(g.gw - 1, lim);
+      const done = Math.floor((band - TAIL - gy * GRID_SCALE * 0.5) / GRID_SCALE); // cells this far behind are finished
+      for (let gx = 0; gx <= end; gx++) {
+        const i = row + gx, m = gx <= done ? 0 : 0.6;
+        if (g.grime[i] > 0) { g.grime[i] *= m; if (g.grime[i] < 0.01) { g.grime[i] = 0; g.cooldown[i] = CLEAN_GRACE; } }
+        g.foam[i] *= m; g.water[i] *= m; g.sediment[i] *= m;
+      }
+    }
+  }
+  // sparkles riding the band
+  f.spark += dt;
+  while (f.spark > 0.016 && !REDUCED_MOTION) {
+    f.spark -= 0.016;
+    const y = Math.random() * VH, x = band - y * 0.5 + (Math.random() - 0.5) * 30;
+    if (x > -20 && x < VW + 20) pushParticle({ x, y, vx: (Math.random() - 0.5) * 1.5, vy: -0.6 - Math.random() * 1.2, life: 1, decay: 1.4,
+      color: Math.random() < 0.5 ? '#ffffff' : '#bae6fd', size: 1.5 + Math.random() * 2.5 });
+  }
+  if (f.t >= f.dur) {
+    state.finale = null;
+    state.afterShot = snapshotScene();
+    sound.playChime();
+    showResults(f.r, f.stage, f.proj);
+  }
+}
+
+function drawFinaleBand() {
+  const f = state.finale;
+  if (!f || REDUCED_MOTION) return;
+  const k = Math.min(1, f.t / f.dur), span = VW + VH * 0.5, band = -VH * 0.5 + span * 1.15 * k;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const w = 90;
+  const gr = ctx.createLinearGradient(band - w, 0, band + w * 0.25, 0);
+  gr.addColorStop(0, 'rgba(125,211,252,0)');
+  gr.addColorStop(0.7, 'rgba(125,211,252,0.32)');
+  gr.addColorStop(0.93, 'rgba(255,255,255,0.55)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gr;
+  ctx.transform(1, 0, -0.5, 1, 0, 0); // shear so the band slants like the sweep (x + y/2 = band)
+  ctx.fillRect(band - w, 0, w * 1.25, VH);
+  // a thin bright water line leading the sweep
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillRect(band + w * 0.17, 0, 2, VH);
+  ctx.restore();
+}
+
+// Results card: before / after with a draggable divider that eases in from the right
+const compare = { pos: 1, anim: 0, dragging: false };
+function drawCompare() {
+  const cv = document.getElementById('res-compare-cv'), b = state.beforeShot, a = state.afterShot;
+  const box = document.getElementById('res-compare');
+  if (!b || !a) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  if (cv.width !== a.width || cv.height !== a.height) { cv.width = a.width; cv.height = a.height; }
+  const x = cv.getContext('2d'), sx = Math.round(cv.width * compare.pos);
+  x.drawImage(a, 0, 0);
+  if (sx > 0) x.drawImage(b, 0, 0, sx, cv.height, 0, 0, sx, cv.height);
+  document.getElementById('res-compare-bar').style.left = (compare.pos * 100) + '%';
+}
+function startCompare() {
+  compare.pos = 1; compare.anim = performance.now();
+  drawCompare();
+  const step = now => {
+    if (compare.dragging || !compare.anim) return;
+    const k = Math.min(1, (now - compare.anim) / 1100), e = 1 - Math.pow(1 - k, 3);
+    compare.pos = 1 - 0.5 * e;
+    drawCompare();
+    if (k < 1) requestAnimationFrame(step); else compare.anim = 0;
+  };
+  requestAnimationFrame(step);
+}
+(function wireCompare() {
+  const box = document.getElementById('res-compare');
+  const at = e => { const r = box.getBoundingClientRect(); compare.pos = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); drawCompare(); };
+  box.addEventListener('pointerdown', e => { compare.dragging = true; compare.anim = 0; box.setPointerCapture(e.pointerId); at(e); e.stopPropagation(); });
+  box.addEventListener('pointermove', e => { if (compare.dragging) at(e); });
+  const end = () => { compare.dragging = false; };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+})();
 
 function showResults(r, stage, proj) {
   const name = stage.name.replace(/^Stage \d+:\s*/, '');
@@ -2873,6 +3014,7 @@ function showResults(r, stage, proj) {
     `Final cleanliness ${r.pct.toFixed(1)}% · ${starText(r.stars)} (3★ = zero damage and under 1.5× par)`;
   document.getElementById('res-next').textContent = r.hasNext ? 'Next Stage ▶' : 'Finish Contract ▶';
   openModal('results-modal');
+  startCompare();
 }
 
 function contractDone(proj) {
@@ -3448,7 +3590,7 @@ function loop(now) {
     if (!state.stageFinished && !modalOpen()) state.stageTime += dt;
 
     if (fluidGrid) {
-      if (state.mouse.down && !modalOpen()) {
+      if (state.mouse.down && !modalOpen() && !state.finale) {
         const nozzle = NOZZLES[state.nozzleIdx];
         const chips = fluidGrid.applySpray(state.mouse.x, state.mouse.y, nozzle.radius, nozzle.power, nozzle.isSoap,
           { impact: nozzle.impact || 0, rate: nozzle.rate || 1 });
@@ -3461,6 +3603,7 @@ function loop(now) {
 
       if (!(state.mouse.down && !modalOpen())) updateStallCoach(dt, false, state.nozzleIdx);
       fluidGrid.step(dt, state.currentWeather);
+      updateFinale(dt);
       fluidGrid.renderToCanvases();
 
       measureTimer += dt;
@@ -3489,6 +3632,7 @@ function loop(now) {
 
     // Overcast tint and rain
     drawWeatherOverlay(dt);
+    drawFinaleBand();
 
     // Dirt Scan: dims the scene and lights every remaining dirty cell amber
     if (state.scanPulse > 0) {
