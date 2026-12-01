@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence` → `m8-finish-hint` → `m9-pause-menu`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence` → `m8-finish-hint` → `m9-pause-menu` → `m10-residence-polish`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -30,6 +30,7 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `restest.js`: residential contract: unlock, joint-sand damage, scripted clears vs par, real-input damage toast, contract completion
 - `finishtest.js`: finishing-rinse hint timing, once per stage, not for stubborn leftovers or below 95%, real input
 - `pausetest.js`: pause via Esc or button, frozen world, restart with confirm, main menu, Continue, New Game reset
+- `polishtest.js`: wet oil film, per-surface damage sound and particles
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -128,7 +129,18 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: pausetest passes at desktop, laptop and phone landscape (touch). It covers the pause button on screen at all three sizes, Esc and tap opening it, grime, foam, moisture, clock and weather timer identical over 2.5s paused, the shop freezing too, resume, restart with confirm, Main menu → Continue restoring cash, upgrades, equipment and stage, and Main menu → New Game giving a clean career and save. All 12 other suites pass. Frame rate is the same as the M8 build measured back to back (about 43 fps on this slower run for both).
 - **Unverified:** whether the ⏸ button crowds the phone HUD row for players (it fits, at 825px of 844).
 
+### M10: residential polish (branch `m10-residence-polish`, tag `checkpoint/m10-residence-polish`)
+- Oil and grease (on the fuel bay, the driveway and the patio grill) now dry to an uneven dark two-tone stain. When wet, they show a thin rainbow film in smooth patches, with its colour sweeping in broad bands.
+- Damage now looks and sounds like the surface it hit:
+  - **Joint sand:** a longer grainy patter of sand-coloured grains.
+  - **Teak:** a dull, mid-pitched splintering with wood-coloured fibres.
+  - **Glass and trim:** the bright crunch and white shards as before.
+- The garage door now has a row of windows and a handle.
+- Evidence: polishtest passes at desktop and laptop. Wet oil goes from 2 distinct colours to 34–55 over the same cells, and damage sounds play for glass, teak and sand with the right particles. All 13 other suites pass, though surfacetest needed a rerun (see open defects). Spraying runs at 45 fps, the same as M9 on this machine. Screenshot: `screenshots/residence/*-wet-oil-sheen.png`.
+- **Unverified:** how the new damage sounds sound to a person.
+
 ## Open defects and gaps
+- `surfacetest.js` hit a Playwright TimeoutError in 2 of about 7 runs, with no failing assertion printed first. Two reruns passed. The cause isn't found yet. It's probably a click on a re-rendered shop button or the Continue button.
 - The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
 - `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
@@ -137,7 +149,7 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. Visual pass on the residential stages (oil sheen, garage door detail) and a sand-blow sound.
+1. Make surfacetest's clicks robust (wait for the shop button to be stable).
 2. Seed `Math.random` in hulltest and tiptest so their runs are repeatable, and investigate the rare hull layout that stalls at 97%.
 
 ## Approval still required

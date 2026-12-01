@@ -943,7 +943,7 @@ class SoundEngine {
       o.start(now + d); o.stop(now + d + 0.95);
     });
   }
-  playDamage() {
+  playDamage(mat) {
     if (!this.enabled) return;
     if (!this.ctx) this.init();
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -957,13 +957,20 @@ class SoundEngine {
     og.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     osc.connect(og); og.connect(c.destination);
     osc.start(now); osc.stop(now + 0.31);
-    // glassy crunch
-    const len = Math.floor(c.sampleRate * 0.16);
+    // crunch voiced by the surface: glassy for glass/trim/paint, a grainy hiss for joint sand, a dull splintering for teak
+    const sand = mat === SAND_ID, wood = mat === WOOD_ID;
+    const len = Math.floor(c.sampleRate * (sand ? 0.34 : 0.16));
     const buf = c.createBuffer(1, len, c.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    for (let i = 0; i < len; i++) {
+      const grain = sand ? (Math.random() < 0.18 ? 1 : 0.25) : 1; // sparse grains pattering out of the joint
+      d[i] = (Math.random() * 2 - 1) * grain * Math.pow(1 - i / len, sand ? 1.2 : 2);
+    }
     const src = c.createBufferSource(); src.buffer = buf;
-    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2500;
+    const hp = c.createBiquadFilter();
+    if (sand) { hp.type = 'bandpass'; hp.frequency.value = 1400; hp.Q.value = 0.7; }
+    else if (wood) { hp.type = 'bandpass'; hp.frequency.value = 700; hp.Q.value = 1.2; }
+    else { hp.type = 'highpass'; hp.frequency.value = 2500; }
     const ng = c.createGain(); ng.gain.value = 0.35;
     src.connect(hp); hp.connect(ng); ng.connect(c.destination);
     src.start(now);
@@ -1981,6 +1988,16 @@ class FluidGrimeGrid {
             const hh = (((gx * 2246822519) ^ (gy * 3266489917)) >>> 0) % 9;
             const col = hh < 2 ? [58, 52, 44] : hh < 6 ? [184, 176, 158] : [214, 208, 192];
             d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
+          } else if (kd === 4) { // engine oil / grease: uneven dark stain, rainbow film where it's wet
+            const hh = ((((gx * 2654435761) ^ (gy * 40503)) >>> 0) % 100) / 100;
+            let r = hh < 0.3 ? 38 : 22, g = hh < 0.3 ? 30 : 18, b = hh < 0.3 ? 26 : 36;
+            const film = this.moisture[i] > 0.5 ? vnoise(gx, gy, 4, 97) : 0;
+            if (film > 0.45) { // a thin film in smooth patches, its colour sweeping in broad bands
+              const hue = (((gx * 0.035 + gy * 0.022 + vnoise(gx, gy, 9, 98) * 0.6) % 1) + 1) % 1 * 6, k = Math.min(1, (film - 0.45) * 3) * 0.4, f = hue % 1;
+              const rb = [[255, f * 255, 0], [(1 - f) * 255, 255, 0], [0, 255, f * 255], [0, (1 - f) * 255, 255], [f * 255, 0, 255], [255, 0, (1 - f) * 255]][Math.floor(hue)];
+              r += (rb[0] - r) * k; g += (rb[1] - g) * k; b += (rb[2] - b) * k;
+            }
+            d[i] = packRGBA(r, g, b, Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
           } else if (kd) {
             const col = kd === 2 ? GRAFFITI_PAL[this.tint[i] % GRAFFITI_PAL.length] : KIND_RGB[kd];
             d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft)); // fades as it is stripped
@@ -2816,6 +2833,9 @@ function drawDrivewayClean(c, w, h) {
   for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(gx, gy + gh * k / 4); c.lineTo(gx + gw, gy + gh * k / 4); c.stroke(); }
   for (let k = 1; k < 8; k++) { c.beginPath(); c.moveTo(gx + gw * k / 8, gy); c.lineTo(gx + gw * k / 8, gy + gh); c.stroke(); }
   c.fillStyle = '#334155'; c.fillRect(gx, gy + gh - 3, gw, 3);
+  c.fillStyle = 'rgba(30,58,138,0.55)'; // a row of small windows in the top panel
+  for (let k = 0; k < 8; k++) c.fillRect(gx + gw * k / 8 + gw / 8 * 0.2, gy + gh * 0.05, gw / 8 * 0.6, gh / 4 * 0.6);
+  c.fillStyle = '#64748b'; c.fillRect(gx + gw / 2 - 10, gy + gh * 0.8, 20, 3); // handle
   // concrete slabs: warm grey with a broom finish and fine speckle
   const conc = c.createLinearGradient(0, L.y1, 0, L.y2);
   conc.addColorStop(0, '#d6d3cd'); conc.addColorStop(1, '#c9c5bd');
@@ -3460,11 +3480,14 @@ function spawnSprayParticles(x, y, nozzle) {
 }
 
 // Glass / trim chipping: bright shards
-function spawnShards(x, y, n) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, spd = 3 + Math.random() * 6;
-    pushParticle({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2, life: 1, g: 0.35, decay: 2.2,
-      color: Math.random() < 0.6 ? '#f8fafc' : '#bae6fd', size: 1.2 + Math.random() * 1.8 });
+function spawnShards(x, y, n, mat) {
+  // What flies off depends on the surface: glass/trim shards, joint sand grains, teak fibres
+  const pal = mat === SAND_ID ? ['#d6c49a', '#b8a47a', '#efe2bf'] : mat === WOOD_ID ? ['#c08c57', '#8a5a30', '#e2c29a'] : ['#f8fafc', '#f8fafc', '#bae6fd'];
+  const count = mat === SAND_ID ? n * 2 : n;
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2, spd = (mat === SAND_ID ? 2 : 3) + Math.random() * 6;
+    pushParticle({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2, life: 1, g: mat === SAND_ID ? 0.5 : 0.35, decay: 2.2,
+      color: pal[Math.floor(Math.random() * 3)], size: (mat === SAND_ID ? 0.9 : 1.2) + Math.random() * (mat === SAND_ID ? 1.2 : 1.8) });
   }
 }
 
@@ -4097,13 +4120,13 @@ function onSurfaceDamage(chips, nozzle) {
   const st = state.stats;
   st.etchedCells += chips;
   addShake(2.5);
-  spawnShards(state.mouse.x, state.mouse.y, Math.min(14, 4 + chips));
+  spawnShards(state.mouse.x, state.mouse.y, Math.min(14, 4 + chips), fluidGrid && fluidGrid.chipMat);
   if (st.incidents > 0 && state.stageTime - st.lastIncident < 1.2) return; // one charge per incident
   st.lastIncident = state.stageTime;
   st.incidents++;
   const cost = nozzle.impact >= 0.9 ? 15 : nozzle.impact >= 0.5 ? 10 : 5;
   st.repairPenalty += cost;
-  sound.playDamage();
+  sound.playDamage(fluidGrid && fluidGrid.chipMat);
   addShake(7);
   try { if (navigator.vibrate) navigator.vibrate(35); } catch (e) {}
   const what = { 1: 'Chipped the glass', 2: 'Scuffed the trim', 4: 'Scuffed the paint', 8: 'Etched the gelcoat', 9: 'Furred the teak', 10: 'Blew the sand out of the joints' }[fluidGrid && fluidGrid.chipMat] || 'Surface damaged';
