@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -20,6 +20,8 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `tiptest.js`: nozzle-stall hint layout and dismissal (desktop, laptop, phone, phone landscape)
 - `peektest.js`: HUD panels fade under the reticle; Tab only scans in play
 - `audiotest.js`: engine and grit audio levels, progress cues, mute
+- `wettest.js`: damp look and drying over simulated time
+- `guardtest.js`: frame-rate guard lowers resolution, then turns off the damp layer
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -50,6 +52,14 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Frame rate while spraying at 1366x768 (headless, 3 runs each, two rounds): PR #6 build 56 to 57 fps, M1 54 to 58, M2 53 to 58. No measurable change.
 - **Unverified:** how it sounds. Headless tests check the audio graph, not what a person hears. The mix levels need a listen on real speakers.
 
+### M3: wet surfaces that visibly dry (branch `m3-wet-drying`, tag `checkpoint/m3-wet-drying`)
+- Damp surfaces now look darker in the same hue, slightly cooler, using a multiply blend. They lighten back to their dry colour as moisture evaporates. The damp layer is upscaled smoothly, so drying fronts have soft edges.
+- Drying is uneven: sunny cells dry up to about 2.6 times faster than shaded ones, so patches shrink rather than fading all at once.
+- Glass darkens less. The look doesn't affect cleanliness or scoring.
+- Performance: only the bounding box of damp cells is drawn. If a 1x screen still can't hold about 28 fps for 3 seconds, the frame-rate guard turns the damp layer off (`lowFx`). On 2x screens it lowers the resolution first, as before.
+- Evidence: wettest passes at desktop, laptop and phone. On simulated time at 1366x768 the strip goes standing water → damp at 79 (dry 118) after 8s → lighter every step → back to 118 by about 36s. guardtest passes. Finale, soak, tip, peek and audio tests pass. Screenshots: `screenshots/wet-drying/`.
+- Cost: headless software rendering at 1366x768 while sweeping the full width is about 45 to 51 fps, against 50 to 57 for M2. That is roughly 10% on a CPU renderer and should be much less on a GPU. **Unverified on real hardware.**
+
 ## Open defects and gaps
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
 - Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
@@ -57,8 +67,7 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. Wet surfaces that dry visibly (darker wet clean surface fading back as it dries).
-2. A fifth contract with a new environment archetype (for example a residential driveway with oil stains and a surface-cleaner attachment).
+1. A fifth contract with a new environment archetype (for example a residential driveway with oil stains and a surface-cleaner attachment).
 
 ## Approval still required
 - Pushing PR #6's local merge and any milestone branch to GitHub.

@@ -1280,8 +1280,10 @@ function pickDPR(w, h) {
 // Frame-rate guard: if frames stay slow (under ~28 fps for 3 s straight) while rendering above
 // 1x, step the resolution down (2 -> 1.5 -> 1) in place, keeping the stage and its progress.
 const perfGuard = { acc: 0, n: 0, slowSecs: 0 };
+let lowFx = false; // set when even 1x resolution is too slow: optional effects (damp layer) are skipped
 function guardFrameRate(rawMs) {
-  if (DPR <= 1 || rawMs > 250 || document.hidden) return; // ignore tab switches and stalls
+  if (rawMs > 250 || document.hidden) return; // ignore tab switches and stalls
+  if (DPR <= 1 && lowFx) return;               // nothing left to scale back
   perfGuard.acc += rawMs; perfGuard.n++;
   if (perfGuard.acc < 1000) return;
   const avg = perfGuard.acc / perfGuard.n;
@@ -1289,6 +1291,7 @@ function guardFrameRate(rawMs) {
   perfGuard.slowSecs = avg > 36 ? perfGuard.slowSecs + 1 : 0;
   if (perfGuard.slowSecs < 3) return;
   perfGuard.slowSecs = 0;
+  if (DPR <= 1) { lowFx = true; return; } // already at 1x: drop optional effects instead
   dprLimit = DPR > 1.5 ? 1.5 : 1;
   applyDPR(pickDPR(VW, VH));
 }
@@ -1423,6 +1426,7 @@ class FluidGrimeGrid {
     };
     this.dirtRT = mk();
     this.soapRT = mk();
+    this.wetRT = mk(); // damp surface darkening, drawn smoothed so drying fronts have soft edges
     this.scanRT = mk();
     this.dmgRT = mk();
 
@@ -1572,7 +1576,7 @@ class FluidGrimeGrid {
         const wDepth = this.water[i];
 
         if (wDepth <= 0.005) {
-          this.moisture[i] = Math.max(0, this.moisture[i] - evapRate * dt);
+          this.moisture[i] = Math.max(0, this.moisture[i] - evapRate * (0.55 + 0.9 * this.sun[i]) * dt);
           continue;
         }
 
@@ -1800,9 +1804,12 @@ class FluidGrimeGrid {
 
   renderToCanvases() {
     const gw = this.gw, gh = this.gh;
-    const d = this.dirtRT.px, sp = this.soapRT.px;
+    const d = this.dirtRT.px, sp = this.soapRT.px, wp = this.wetRT.px;
     d.fill(0);
     sp.fill(0);
+    wp.fill(0);
+    const glassId = MATERIALS.GLASS.id;
+    let wx0 = gw, wx1 = -1, wy0 = gh, wy1 = -1; // bounding box of damp cells, so only that part is drawn
 
     for (let gy = 0; gy < gh; gy++) {
       for (let gx = 0; gx < gw; gx++) {
@@ -1832,6 +1839,14 @@ class FluidGrimeGrid {
           }
         }
 
+        // Damp surface: darker and a touch cooler while wet, fading back as it dries
+        const mo = this.moisture[i];
+        if (mo > 0.16 && this.material[i] !== AIR_ID) {
+          const wa = Math.min(0.7, (mo - 0.16) * 0.9) * (this.material[i] === glassId ? 0.4 : 1);
+          wp[i] = packRGBA(118, 128, 146, wa); // multiplied over the surface: same hue, darker, slightly cooler
+          if (gx < wx0) wx0 = gx; if (gx > wx1) wx1 = gx; if (gy < wy0) wy0 = gy; if (gy > wy1) wy1 = gy;
+        }
+
         // Soap foam, then runoff (blue water -> brown mud) composited over it
         let pr = 0, pg = 0, pb = 0, pa = 0;
         const foam = this.foam[i];
@@ -1858,6 +1873,9 @@ class FluidGrimeGrid {
     const W = gw * GRID_SCALE, H = gh * GRID_SCALE;
     this.dirtRT.cx.putImageData(this.dirtRT.img, 0, 0);
     this.soapRT.cx.putImageData(this.soapRT.img, 0, 0);
+    this.wetRT.cx.putImageData(this.wetRT.img, 0, 0);
+    // one blank cell of margin so the smoothed edge fades out instead of being cut off
+    this.wetBox = wx1 < 0 ? null : { x: Math.max(0, wx0 - 1), y: Math.max(0, wy0 - 1), w: Math.min(gw, wx1 + 2) - Math.max(0, wx0 - 1), h: Math.min(gh, wy1 + 2) - Math.max(0, wy0 - 1) };
     dirtCtx.clearRect(0, 0, dirtCanvas.width, dirtCanvas.height);
     soapCtx.clearRect(0, 0, soapCanvas.width, soapCanvas.height);
     dirtCtx.imageSmoothingEnabled = false;
@@ -3711,6 +3729,13 @@ function loop(now) {
 
     // Composite Layers: Clean Surface + Dirty Grime Mask + Wet Soap/Runoff
     ctx.drawImage(cleanCanvas, 0, 0, VW, VH);
+    const wb = !lowFx && fluidGrid && fluidGrid.wetBox;
+    if (wb) { // damp patches: smoothed upscale gives soft drying edges; only the damp area is drawn
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(fluidGrid.wetRT.c, wb.x, wb.y, wb.w, wb.h, wb.x * GRID_SCALE, wb.y * GRID_SCALE, wb.w * GRID_SCALE, wb.h * GRID_SCALE);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     ctx.imageSmoothingEnabled = false; // grime / foam grid blocks stay crisp when upscaled
     ctx.drawImage(dirtCanvas, 0, 0, VW, VH);
     ctx.drawImage(soapCanvas, 0, 0, VW, VH);
