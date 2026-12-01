@@ -1300,6 +1300,7 @@ class FluidGrimeGrid {
 
     this.grime = new Float32Array(this.size);     // 0.0 (Clean) to 1.0 (Heavy Grime)
     this.hardness = new Float32Array(this.size);  // 0.0 (Soft) to 1.0 (Baked Hard)
+    this.hard0 = new Float32Array(this.size);     // hardness when the stage started (to show softening)
     this.moisture = new Float32Array(this.size);  // 0.0 (Dry) to 1.0 (Saturated)
     this.water = new Float32Array(this.size);     // Water depth / volume
     this.sediment = new Float32Array(this.size);  // Suspended dirt in water
@@ -1378,6 +1379,7 @@ class FluidGrimeGrid {
 
     this.initialGrime = 0;
     for (let i = 0; i < this.size; i++) this.initialGrime += this.grime[i];
+    this.hard0.set(this.hardness);
   }
 
   // What is under the cursor? (drives the spray sound)
@@ -1532,7 +1534,7 @@ class FluidGrimeGrid {
     this.splat = { n: 0, r: 0, g: 0, b: 0 }; // dirt stripped this call, colour-weighted, for splatter particles
     // Stall stats for the coach hint: dirty cells under the spray, how many this nozzle can't cut,
     // the cut threshold they need, whether they're foamed, and the most fragile surface among them
-    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0 };
+    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0, soakSum: 0, soakN: 0 };
 
     for (let gy = startY; gy <= endY; gy++) {
       for (let gx = startX; gx <= endX; gx++) {
@@ -1581,6 +1583,16 @@ class FluidGrimeGrid {
                 if (this.foam[i] > 0.5) st.foamed++;
                 const frag = FRAGILE[this.material[i]];
                 if (frag) { st.fragile++; st.minFrag = Math.min(st.minFrag, frag); }
+                // Soak progress: the hardness at which this nozzle starts cutting, vs how far the
+                // cell has softened from its starting hardness. Cells water can never soften enough
+                // (gum under a wide fan) are left out, so the ring only promises what soaking delivers.
+                const kd = this.stubborn[i];
+                const hCut = ((effectivePSI - 0.01 / rate - KIND_THR[kd]) / MATERIAL_CUT[this.material[i]] - 0.25) / 0.55;
+                if (hCut > KIND_FLOOR[kd]) {
+                  const h0 = Math.max(this.hard0[i], this.hardness[i]);
+                  st.soakSum += h0 > hCut ? Math.max(0, Math.min(1, (h0 - this.hardness[i]) / (h0 - hCut))) : 1;
+                  st.soakN++;
+                }
               }
             }
 
@@ -1707,11 +1719,22 @@ class FluidGrimeGrid {
         if (gr > 0.05) {
           const green = this.moisture[i] > 0.5 && (((gx * 73856093) ^ (gy * 19349663)) >>> 0) % 10 > 3;
           const kd = this.stubborn[i];
+          // Softening (0..1): how much of its starting hardness the crust has lost to water or foam,
+          // so the first pass visibly does something even before the stream can cut it
+          const h0 = this.hard0[i], soft = h0 > 0.05 ? Math.min(1, Math.max(0, (h0 - this.hardness[i]) / Math.max(0.12, (h0 - KIND_FLOOR[kd]) * 0.5))) : 0;
           if (kd) {
             const col = kd === 2 ? GRAFFITI_PAL[this.tint[i] % GRAFFITI_PAL.length] : KIND_RGB[kd];
-            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr)); // fades as it is stripped
+            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft)); // fades as it is stripped
           } else {
-            d[i] = green ? packRGBA(34, 65, 20, gr * 0.85) : packRGBA(55, 45, 32, gr * 0.9);
+            const wet = this.moisture[i] > 0.6 ? 0.8 : 1; // soaked grime reads darker
+            let r = green ? 34 : 55, g = green ? 65 : 45, b = green ? 20 : 32, a = gr * (green ? 0.85 : 0.9);
+            if (soft > 0) {
+              // Softened crust lifts toward a pale silt colour, goes translucent and crazes
+              r += (150 - r) * soft * 0.55; g += (128 - g) * soft * 0.55; b += (96 - b) * soft * 0.55;
+              const craze = ((((gx * 19349663) ^ (gy * 83492791)) >>> 0) % 100) / 100 < soft * 0.35;
+              a *= (1 - 0.4 * soft) * (craze ? 0.55 : 1);
+            }
+            d[i] = packRGBA(r * wet, g * wet, b * wet, a);
           }
         }
 
@@ -3071,6 +3094,7 @@ function updateStallCoach(dt, spraying, nozzleIdx) {
   const cutting = spraying && !nz.isSoap && st && st.cut >= 6 && st.cut / st.dirty >= 0.35 && st.stalled / st.dirty < 0.75;
   stallCoach.goodT = cutting ? (stallCoach.goodT || 0) + dt : 0;
   if (stallCoach.goodT > 0.5) hideTip();
+  if (spraying && !state.stageFinished) soakHintCheck();
   if (stallCoach.t < STALL_SECONDS || stallCoach.cooldown > 0 || state.stageFinished) return;
   stallCoach.t = 0;
   const a = stallAdvice(st, nozzleIdx);
@@ -3080,6 +3104,56 @@ function updateStallCoach(dt, spraying, nozzleIdx) {
   stallCoach.suggest = a.n;           // gently pulse the suggested nozzle in the dock
   stallCoach.suggestTimer = 6;
   buildNozzleDock();
+}
+
+// Soak ring: while the stream stalls on hard dirt that water will eventually soften enough,
+// a ring around the reticle fills to show how close the crust is to cutting.
+const soakRing = { v: 0, a: 0, on: 0 };
+function soakTarget() {
+  const st = fluidGrid && fluidGrid.stall, nz = NOZZLES[state.nozzleIdx];
+  if (!state.mouse.down || modalOpen() || nz.isSoap || !st || st.dirty < 6) return -1;
+  if (st.stalled / st.dirty < 0.3 || st.soakN < 6) return -1; // a good share of the crust here is still too hard
+  return st.soakSum / st.soakN;
+}
+function drawSoakRing(dt, r) {
+  const target = soakTarget();
+  soakRing.on = target >= 0 ? soakRing.on + dt : 0;
+  if (target >= 0) soakRing.v += (target - soakRing.v) * Math.min(1, dt * 6);
+  soakRing.a = Math.max(0, Math.min(1, soakRing.a + (target >= 0 && soakRing.on > 0.25 ? dt * 5 : -dt * 4)));
+  if (soakRing.a <= 0) { if (target < 0) soakRing.v = 0; return; }
+  const x = state.mouse.x, y = state.mouse.y, rr = r + 7;
+  ctx.save();
+  ctx.globalAlpha = soakRing.a;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#7dd3fc';
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.03, soakRing.v)); ctx.stroke();
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.8)';
+  const label = `soaking ${Math.round(soakRing.v * 100)}%`;
+  ctx.strokeText(label, x, y + rr + 15);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillText(label, x, y + rr + 15);
+  ctx.restore();
+}
+
+// First time the ring shows, explain it once (remembered across sessions)
+function soakHintCheck() {
+  if (soakRing.on < 1.0 || soakHintSeen()) return;
+  try { localStorage.setItem('hydroblast2d.soakhint', '1'); } catch (e) {}
+  soakHintSeenFlag = true;
+  showToast('💧 Water soaks the crust first: it lightens as it softens. The ring fills until it starts cutting, or foam it to go faster.', 'tip', 5500);
+  stallCoach.cooldown = Math.max(stallCoach.cooldown, 7); // let this tip be read before the nozzle advice
+  stallCoach.t = 0;
+}
+let soakHintSeenFlag = false;
+function soakHintSeen() {
+  if (!soakHintSeenFlag) { try { soakHintSeenFlag = localStorage.getItem('hydroblast2d.soakhint') === '1'; } catch (e) {} }
+  return soakHintSeenFlag;
 }
 
 function resetStallCoach() {
@@ -3117,7 +3191,9 @@ function fmtTime(sec) {
 // Par time scales with screen area (bigger screen = more to clean)
 function parFor(stage) {
   const area = VW * VH;
-  return Math.round((STAGE_PAR[stage.id] || 90) * Math.max(0.5, Math.min(2.5, area / (1280 * 720))));
+  // The spray footprint is fixed in CSS px, so cleaning time grows with the play area.
+  // Scale par with it all the way up to a 3840x2160 window (9x) instead of stopping at 2.5x.
+  return Math.round((STAGE_PAR[stage.id] || 90) * Math.max(0.5, Math.min(9, area / (1280 * 720))));
 }
 
 function updateTimerHUD() {
@@ -3484,6 +3560,7 @@ function loop(now) {
     ctx.arc(state.mouse.x, state.mouse.y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    drawSoakRing(dt, r);
     ctx.beginPath();
     ctx.arc(state.mouse.x, state.mouse.y, 3, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
