@@ -3297,6 +3297,7 @@ function loadStage(projectIdx, stageIdx, announce = true) {
   fluidGrid.recomputeInitial();
   state.finale = null;
   state.swellT = 0;
+  resetFinishHint();
   state.beforeShot = snapshotScene();
   state.cueIdx = 0; state.cueLog = [];
 
@@ -3439,6 +3440,27 @@ function spawnShards(x, y, n) {
     pushParticle({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2, life: 1, g: 0.35, decay: 2.2,
       color: Math.random() < 0.6 ? '#f8fafc' : '#bae6fd', size: 1.2 + Math.random() * 1.8 });
   }
+}
+
+// Nearly done but stuck: spot work keeps leaving light rinse streaks below it. If the player has
+// been spraying for a while above 95% without gaining ground, and what's left is mostly light
+// streaking (not stubborn spots), suggest one top-to-bottom finishing rinse. Once per stage.
+const finishHint = { best: 0, t: 0, shown: false };
+function resetFinishHint() { finishHint.best = 0; finishHint.t = 0; finishHint.shown = false; }
+function finishHintCheck(dt, spraying) {
+  if (finishHint.shown || !fluidGrid || state.stageFinished) return false;
+  const pct = state.pctClean;
+  if (pct < 95 || pct >= 98) { finishHint.t = 0; finishHint.best = pct; return false; }
+  if (pct > finishHint.best + 0.3) { finishHint.best = pct; finishHint.t = 0; return false; }
+  if (spraying) finishHint.t += dt;
+  if (finishHint.t < 20) return false;
+  const g = fluidGrid; let dirty = 0, light = 0;
+  for (let i = 0; i < g.size; i++) if (g.grime[i] > 0.05) { dirty++; if (g.grime[i] < 0.35 && !g.stubborn[i]) light++; }
+  finishHint.t = 0;
+  if (!dirty || light / dirty < 0.6) return false; // real spots left: the scan (Tab) is the better help
+  finishHint.shown = true;
+  showToast('✨ Nearly there! Rinse water leaves light streaks below where you spray. Finish with one slow sweep from the top down.', 'tip', 7000);
+  return true;
 }
 
 const PROGRESS_CUES = [25, 50, 75, 90];
@@ -4448,6 +4470,7 @@ function loop(now) {
     ctx.restore(); // end of screen-shake region; the reticle stays exactly under the cursor
 
     updatePanelPeek(state.mouse.down && !modalOpen());
+    if (state.mode === 'play') finishHintCheck(dt, state.mouse.down && !modalOpen() && !state.finale);
 
     // Custom Nozzle Reticle
     const nozzle = NOZZLES[state.nozzleIdx];

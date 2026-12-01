@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence` → `m8-finish-hint`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -28,6 +28,7 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `scalesim.js`: same scripted player at several window sizes, to check par fairness
 - `surfacetest.js`: surface cleaner purchase, save/load, flat-only rules, real input, speed vs the 25°
 - `restest.js`: residential contract: unlock, joint-sand damage, scripted clears vs par, real-input damage toast, contract completion
+- `finishtest.js`: finishing-rinse hint timing, once per stage, not for stubborn leftovers or below 95%, real input
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -109,6 +110,12 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: restest passes at desktop, laptop and phone landscape (touch). With the 25° and foam, the driveway takes 484s / 229s / 80s against par 473s / 239s / 105s, and the patio takes 624s / 285s / 91s against par 563s / 285s / 125s, all with no damage. The 15° blows out sand, and the 25° and the cleaner don't. Real mouse input with the 15° shows the sand toast. Clearing both stages completes the contract (39/39 career stars) and saves it. With the surface cleaner, the bot is about 1.3–1.6x faster on both stages. All other suites pass: tiptest, peektest, soaktest, finaletest, audiotest, wettest, guardtest, hulltest, docktest, surfacetest (one run hit a Playwright TimeoutError and the rerun passed) and marinadone (now 33/39 before the new contract). Spraying runs at 49.3 fps, the same as before. Screenshots are in `screenshots/residence/`.
 - **Unverified:** the art is functional but simple (blocky oil, plain garage door), and the sand-blow sound reuses the stone hiss.
 
+### M8: finishing-rinse hint (branch `m8-finish-hint`, tag `checkpoint/m8-finish-hint`)
+- Between 95% and 98%, if the player has sprayed for 20s without gaining 0.3%, and at least 60% of the dirty cells left are light streaks (grime under 0.35, no stubborn kind), a tip appears once per stage: "Nearly there! Rinse water leaves light streaks below where you spray. Finish with one slow sweep from the top down." If stubborn spots are what's left, nothing shows, because the scan (Tab) is the better help there.
+- The full-grid check runs at most once every 20s of stuck spraying, so it costs nothing measurable.
+- Evidence: finishtest passes at desktop, laptop and phone landscape (touch). It checks timing (nothing while idle or before 20s), once per stage, silence with stubborn oil leftovers, silence below 95%, and a real mouse/touch hold. The M7 diagnosis showed that the advice works: a top-down sweep at 96.5% finishes the 1920x1080 driveway in about 60s in 3 of 3 runs. All suites pass, including restest and surfacetest. Spraying runs at 47.8 fps against 49.3 before, which is within run-to-run noise. Screenshots are in `screenshots/finish-hint/`.
+- **Unverified:** whether 20s feels right to a real player.
+
 ## Open defects and gaps
 - The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
 - `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
@@ -119,9 +126,8 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. A "finish with a top-down rinse" hint when progress stalls above 95% with only light streaks left.
+1. A new game should reset upgrades and equipment.
 2. Seed `Math.random` in hulltest and tiptest so their runs are repeatable, and investigate the rare hull layout that stalls at 97%.
-3. A new game should reset upgrades and equipment.
 
 ## Approval still required
 - Pushing PR #6's local merge and any milestone branch to GitHub.
