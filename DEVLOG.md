@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence` → `m8-finish-hint`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence` → `m8-finish-hint` → `m9-pause-menu`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -29,6 +29,7 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `surfacetest.js`: surface cleaner purchase, save/load, flat-only rules, real input, speed vs the 25°
 - `restest.js`: residential contract: unlock, joint-sand damage, scripted clears vs par, real-input damage toast, contract completion
 - `finishtest.js`: finishing-rinse hint timing, once per stage, not for stubborn leftovers or below 95%, real input
+- `pausetest.js`: pause via Esc or button, frozen world, restart with confirm, main menu, Continue, New Game reset
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -116,17 +117,27 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: finishtest passes at desktop, laptop and phone landscape (touch). It checks timing (nothing while idle or before 20s), once per stage, silence with stubborn oil leftovers, silence below 95%, and a real mouse/touch hold. The M7 diagnosis showed that the advice works: a top-down sweep at 96.5% finishes the 1920x1080 driveway in about 60s in 3 of 3 runs. All suites pass, including restest and surfacetest. Spraying runs at 47.8 fps against 49.3 before, which is within run-to-run noise. Screenshots are in `screenshots/finish-hint/`.
 - **Unverified:** whether 20s feels right to a real player.
 
+### M9: pause menu (branch `m9-pause-menu`, tag `checkpoint/m9-pause-menu`)
+- A ⏸ button in the HUD, or Esc during play, opens **Paused**. It shows the stage and % clean and offers three options:
+  - **Resume:** the button or Esc.
+  - **Restart this stage:** asks for a second tap if any progress would be lost.
+  - **Main menu:** saves first. The start screen then offers Continue, or New Game, which still asks twice.
+- **Fix:** any menu (pause, Rig Shop, Contracts) now freezes the job, including weather, drying, regrowth, baking and foam soaking. Before, only the clock stopped, so foaming everything and opening the shop gave free soak time.
+- New Game now resets cash, upgrades, equipment, stars, last results and contract bonuses (`resetProgress`). That was needed now that the menu can be reached mid-session.
+- The start-screen help text says "Number keys" and "Esc pauses".
+- Evidence: pausetest passes at desktop, laptop and phone landscape (touch). It covers the pause button on screen at all three sizes, Esc and tap opening it, grime, foam, moisture, clock and weather timer identical over 2.5s paused, the shop freezing too, resume, restart with confirm, Main menu → Continue restoring cash, upgrades, equipment and stage, and Main menu → New Game giving a clean career and save. All 12 other suites pass. Frame rate is the same as the M8 build measured back to back (about 43 fps on this slower run for both).
+- **Unverified:** whether the ⏸ button crowds the phone HUD row for players (it fits, at 825px of 844).
+
 ## Open defects and gaps
 - The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
 - `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
-- `startGame(false)` doesn't reset upgrades, equipment or stage progress. The start menu can't be reopened during a session, so players can't hit this today, but any future in-game route back to the menu must reset them.
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
 - Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
 - On phone portrait the before/after image is narrow (portrait aspect, about 100x220 px).
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. A pause menu with Resume, Restart stage and Main menu (and the new-game reset that needs).
+1. Visual pass on the residential stages (oil sheen, garage door detail) and a sand-blow sound.
 2. Seed `Math.random` in hulltest and tiptest so their runs are repeatable, and investigate the rare hull layout that stalls at 97%.
 
 ## Approval still required

@@ -419,7 +419,7 @@
 <div class="modal-backdrop open" id="start-menu" style="background:#090d13;">
   <div class="modal" style="text-align:center;max-width:480px;">
     <h2 style="font-size:32px;">💦 HydroBlast 2D</h2>
-    <p class="sub">Commercial pressure-washing sim. Clean every stage, collect the contract payout, and upgrade your rig.<br>Mouse or touch: hold to spray. Keys 1-5 or scroll to change nozzles.</p>
+    <p class="sub">Commercial pressure-washing sim. Clean every stage, collect the contract payout, and upgrade your rig.<br>Mouse or touch: hold to spray. Number keys or scroll to change nozzles. Esc pauses.</p>
     <div style="display:flex;flex-direction:column;gap:12px;">
       <button class="primary" id="btn-continue" style="display:none;padding:14px;font-size:16px;" onclick="startGame(true)">▶ Continue</button>
       <button class="primary" id="btn-new" style="padding:14px;font-size:16px;" onclick="newGameClick(this)">🆕 New Game</button>
@@ -453,6 +453,7 @@
     <button onclick="openModal('shop-modal')">🔧 Rig Shop</button>
     <button id="audio-btn" onclick="toggleAudio()">🔊 Audio</button>
     <button id="music-btn" onclick="toggleMusic()" title="Toggle the lo-fi background music">🎵 Music</button>
+    <button id="pause-btn" onclick="openPause()" title="Pause (Esc)" aria-label="Pause">⏸</button>
   </div>
 </div>
 
@@ -539,6 +540,18 @@
 </div>
 
 <!-- Upgrades Shop Modal -->
+<div class="modal-backdrop" id="pause-modal">
+  <div class="modal" style="text-align:center;max-width:420px;">
+    <h2>⏸ Paused</h2>
+    <p class="sub" id="pause-sub">The clock, the weather and the dirt are on hold.</p>
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <button class="primary" id="pause-resume" style="padding:12px;font-size:15px;" onclick="closeModals()">▶ Resume</button>
+      <button id="pause-restart" style="padding:12px;font-size:15px;" onclick="restartStageClick(this)">↺ Restart this stage</button>
+      <button id="pause-menu" style="padding:12px;font-size:15px;" onclick="goMainMenu()">🏠 Main menu (progress is saved)</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="shop-modal">
   <div class="modal">
     <h2>🔧 Trailer Rig & Wand Upgrades</h2>
@@ -1043,8 +1056,18 @@ function newGameClick(btn) {
   startGame(false);
 }
 
+// A fresh career: everything a save would restore goes back to its starting value
+function resetProgress() {
+  state.cash = 350;
+  state.projectIdx = 0; state.stageIdx = 0; state.nozzleIdx = 1;
+  UPGRADES.forEach(u => { u.level = 1; });
+  EQUIPMENT.forEach(e => { e.owned = false; });
+  PROJECTS.forEach(p => { p.bonusPaid = false; p.stages.forEach(st => { st.completed = false; st.stars = 0; st.last = null; }); });
+}
+
 function startGame(resume) {
   document.getElementById('start-menu').classList.remove('open');
+  newGameArmed = false;
   sound.unlock();
   if (resume) {
     applySave(readSave());
@@ -1053,6 +1076,9 @@ function startGame(resume) {
     finishCutscene();
     if (!open) openModal('jobs-modal');
   } else {
+    resetProgress();
+    buildNozzleDock();
+    updateHUD();
     state.hornPlayed = false;
     saveGame(); // overwrite the old save now, so Continue works even before stage 1 is cleared
     state.mode = 'cutscene';
@@ -4141,6 +4167,40 @@ function modalOpen() {
 
 function closeModals() {
   document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+  restartArmed = false;
+  const rb = document.getElementById('pause-restart'); if (rb) rb.textContent = '↺ Restart this stage';
+}
+
+// ---------- Pause menu ----------
+let restartArmed = false;
+function openPause() {
+  if (state.mode !== 'play' || modalOpen()) return;
+  const st = PROJECTS[state.projectIdx].stages[state.stageIdx];
+  document.getElementById('pause-sub').textContent = `${st.name.replace(/^Stage \d+: /, '')}: ${state.pctClean.toFixed(1)}% clean. The clock, the weather and the dirt are on hold.`;
+  openModal('pause-modal');
+}
+function restartStageClick(btn) {
+  if (!restartArmed && state.pctClean > 1) {
+    restartArmed = true;
+    btn.textContent = '⚠ Lose this stage\'s progress? Tap again';
+    return;
+  }
+  closeModals();
+  loadStage(state.projectIdx, state.stageIdx);
+  saveGame();
+}
+function goMainMenu() {
+  saveGame();
+  closeModals();
+  state.mouse.down = false;
+  sound.setSpray(false);
+  sound.setMotor(false, false, 1);
+  state.mode = 'menu';
+  ['hud-top', 'stage-hud', 'weather-hud', 'hud-bottom'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  hideTip();
+  document.getElementById('btn-continue').style.display = readSave() ? 'block' : 'none';
+  const ng = document.getElementById('btn-new'); ng.textContent = '🆕 New Game'; newGameArmed = false;
+  document.getElementById('start-menu').classList.add('open');
 }
 
 // Contracts unlock in order: finish one to open the next. A contract the player
@@ -4327,6 +4387,8 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'w' && state.mode === 'play' && !modalOpen()) nextWeather();
   if (e.key === 'Escape') {
     if (document.getElementById('results-modal').classList.contains('open')) resultsNext(); // never strand a finished stage
+    else if (document.getElementById('start-menu').classList.contains('open')) return;  // the menu isn't a modal to close
+    else if (!modalOpen() && state.mode === 'play' && !state.stageFinished) openPause();
     else closeModals();
   }
 });
@@ -4350,7 +4412,10 @@ function loop(now) {
   } else if (state.mode === 'cutscene') {
     drawCutscene(dt);
   } else {
-    updateWeather(dt);
+    // Menus (pause, shop, contracts) freeze the job: no clock, no weather, no drying,
+    // regrowth or foam soaking, so a menu can't be used as free soak time either
+    const frozen = modalOpen() && !state.stageFinished;
+    if (!frozen) updateWeather(dt);
     if (!state.stageFinished && !modalOpen()) state.stageTime += dt;
 
     if (fluidGrid) {
@@ -4373,7 +4438,7 @@ function loop(now) {
       const spraying = state.mouse.down && !modalOpen() && !state.finale;
       if (!spraying) sound.setGrit(0, 0);
       sound.setMotor(!modalOpen() && !state.stageFinished, spraying, UPGRADES[0].level);
-      fluidGrid.step(dt, state.currentWeather);
+      if (!frozen) fluidGrid.step(dt, state.currentWeather);
       updateFinale(dt);
       fluidGrid.renderToCanvases();
 
