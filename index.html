@@ -1235,7 +1235,7 @@ const PROJECTS = [
     name: 'Harbor Point Marina',
     client: 'Harbor Point Yacht Club',
     difficulty: 'Specialist',
-    totalReward: 1300,
+    totalReward: 2200,
     stages: [
       {
         id: 'hull',
@@ -1250,6 +1250,18 @@ const PROJECTS = [
         drawClean: drawHullClean,
         update: updateSwell,
         drawOverlay: drawSwell,
+        completed: false
+      },
+      {
+        id: 'dock',
+        name: 'Stage 2: Teak Guest Dock',
+        desc: 'Soft teak boards with green algae in the grain, gull droppings and rust around the cleats. Teak furs under high pressure: stick to the 25°/40° and foam, and sweep along the grain (side to side) for a faster, safer clean.',
+        reward: 900,
+        dirtType: 'walkway_dock',
+        diff: { hardAdd: 0, spotMul: 0, spotKind: 1 },
+        classify: dockClassify,
+        setup: setupDock,
+        drawClean: drawDockClean,
         completed: false
       }
     ]
@@ -1371,12 +1383,14 @@ const MATERIALS = {
   TILE:  { id: 5, name: 'glazed pool tile',     roughness: 0.30, adhesion: 0.45, hardMul: 0.85, streakCap: 0.40 },
   TRAVERTINE: { id: 6, name: 'travertine deck', roughness: 0.85, adhesion: 1.1,  hardMul: 1.15, streakCap: 0.30 },
   STUCCO: { id: 7, name: 'stucco',              roughness: 0.90, adhesion: 1.05, hardMul: 1.05, streakCap: 0.30 },
-  GELCOAT: { id: 8, name: 'marine gelcoat',     roughness: 0.20, adhesion: 0.5,  hardMul: 0.8,  streakCap: 0.40 }
+  GELCOAT: { id: 8, name: 'marine gelcoat',     roughness: 0.20, adhesion: 0.5,  hardMul: 0.8,  streakCap: 0.40 },
+  WOOD:    { id: 9, name: 'teak decking',       roughness: 0.75, adhesion: 1.2,  hardMul: 0.75, streakCap: 0.30 }
 };
-const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO, MATERIALS.GELCOAT];
+const WOOD_ID = 9;
+const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO, MATERIALS.GELCOAT, MATERIALS.WOOD];
 const AIR_ID = MATERIALS.AIR.id;
-const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0, 0.62]; // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet; gelcoat etches under the 0deg (and a souped-up 15deg)
-const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0, 0.85]; // grime cutting-threshold multiplier by material id
+const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0, 0.62, 0.5]; // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet; gelcoat etches under the 0deg (and a souped-up 15deg)
+const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0, 0.85, 0.8]; // grime cutting-threshold multiplier by material id
 
 // Respect the OS "reduce motion" setting for screen shake
 const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1391,17 +1405,18 @@ const SURFACE_SOUND = [
   { f: 2600, q: 4,   g: 6, fm: 1.15, gm: 0.95 },   // 5 glazed tile
   { f: 220,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 6 travertine
   { f: 260,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 7 stucco
-  { f: 1700, q: 2.5, g: 6, fm: 1.12, gm: 0.95 }    // 8 gelcoat: hollow fibreglass drum
+  { f: 1700, q: 2.5, g: 6, fm: 1.12, gm: 0.95 },  // 8 gelcoat: hollow fibreglass drum
+  { f: 420,  q: 1.4, g: 4, fm: 0.9,  gm: 0.95 }    // 9 teak: soft woody thud
 ];
 
 // Stubborn grime kinds (stored per cell in grid.stubborn): extra cutting threshold, hardness floor, look
-// 1 gum/tar  2 graffiti  3 moss  4 engine oil  5 tire rubber  6 sunscreen  7 pool algae  8 calcium scale  9 barnacles
-const KIND_THR   = [0, 0.20, 0.20, 0.05, 0.30, 0.25, 0.10, 0.05, 0.25, 0.33];
-const KIND_FLOOR = [0, 0.55, 0.50, 0.35, 0.60, 0.60, 0.30, 0.20, 0.60, 0.62];
-const KIND_ALPHA = [0, 0.97, 0.97, 0.92, 0.95, 0.97, 0.82, 0.80, 0.92, 0.97];
-const KIND_RGB = [null, [14, 11, 9], [0, 0, 0], [30, 66, 26], [22, 18, 36], [10, 10, 12], [214, 196, 150], [46, 112, 62], [232, 228, 212], [176, 168, 150]];
+// 1 gum/tar  2 graffiti  3 moss  4 engine oil  5 tire rubber  6 sunscreen  7 pool algae  8 calcium scale  9 barnacles  10 gull droppings
+const KIND_THR   = [0, 0.20, 0.20, 0.05, 0.30, 0.25, 0.10, 0.05, 0.25, 0.33, 0.12];
+const KIND_FLOOR = [0, 0.55, 0.50, 0.35, 0.60, 0.60, 0.30, 0.20, 0.60, 0.62, 0.25];
+const KIND_ALPHA = [0, 0.97, 0.97, 0.92, 0.95, 0.97, 0.82, 0.80, 0.92, 0.97, 0.95];
+const KIND_RGB = [null, [14, 11, 9], [0, 0, 0], [30, 66, 26], [22, 18, 36], [10, 10, 12], [214, 196, 150], [46, 112, 62], [232, 228, 212], [176, 168, 150], [238, 236, 226]];
 const GRAFFITI_PAL = [[239, 68, 68], [250, 204, 21], [56, 189, 248], [217, 70, 239], [34, 197, 94], [249, 115, 22]];
-const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300, hull: 280 }; // seconds @1280x720
+const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300, hull: 280, dock: 230 }; // seconds @1280x720
   // sky cells never hold grime, water or foam and don't count for completion
 
 // Infer the material from the clean artwork colour so physics follows the picture.
@@ -1420,6 +1435,9 @@ class FluidGrimeGrid {
     this.gh = Math.ceil(h / GRID_SCALE);
     this.size = this.gw * this.gh;
     this.isVertical = isVertical;
+    // Jobs on bigger screens take proportionally longer (par scales with area), so regrowth is slowed by the
+    // same factor: the dirt comes back the same number of times per job whatever the window size
+    this.regrowScale = 1 / Math.max(1, (w * h) / (1280 * 720));
 
     this.grime = new Float32Array(this.size);     // 0.0 (Clean) to 1.0 (Heavy Grime)
     this.hardness = new Float32Array(this.size);  // 0.0 (Soft) to 1.0 (Baked Hard)
@@ -1565,8 +1583,10 @@ class FluidGrimeGrid {
       } else {
         // Organic algae clings to rough, porous stone; smooth glass resists it
         const algaeGrowth = 0.018 * (humidity * humidity) * (1 - this.sun[i]) * this.moisture[i] * this.adhesion[i];
-        const dustGrowth = 0.009 * (1 - humidity) * this.roughness[i];
-        this.grime[i] = Math.min(1, this.grime[i] + (algaeGrowth + dustGrowth) * GROWTH_SCALE * (1 - this.grime[i]) * dt);
+        // Dust only thickens dirt that's already there: a washed cell doesn't visibly re-soil within a job
+        // (otherwise bigger screens, which take longer, would also get dirtier again: unfair on 4K)
+        const dustGrowth = this.grime[i] > 0.05 ? 0.009 * (1 - humidity) * this.roughness[i] : 0;
+        this.grime[i] = Math.min(1, this.grime[i] + (algaeGrowth + dustGrowth) * GROWTH_SCALE * this.regrowScale * (1 - this.grime[i]) * dt);
       }
 
       // Surfactant foam slowly dissolves grime (faster with the chem injector), then fades / rains off
@@ -1581,7 +1601,8 @@ class FluidGrimeGrid {
 
       // Baking vs Softening
       if (this.moisture[i] < 0.2 && temp > 25) {
-        this.hardness[i] = Math.min(1, this.hardness[i] + 0.005 * dt); // slow baking in dry heat
+        // slow baking in dry heat, bounded so a long job (e.g. on a big screen) doesn't turn into concrete
+        this.hardness[i] = Math.min(1, this.hard0[i] + 0.2, this.hardness[i] + 0.005 * dt);
       } else if (this.moisture[i] > 0.6) {
         // Plain water / rain only softens crust slowly; foam is the real pre-soak
         this.hardness[i] = Math.max(KIND_FLOOR[this.stubborn[i]], this.hardness[i] - 0.02 * dt);
@@ -1652,7 +1673,8 @@ class FluidGrimeGrid {
 
   applySpray(screenX, screenY, sprayRadius, nozzlePower, isSoapOverride, opts = {}) {
     const impact = opts.impact || 0;   // damage potency of the nozzle
-    const rate = opts.rate || 1;       // cutting-speed multiplier
+    const rate0 = opts.rate || 1;      // cutting-speed multiplier
+    const grain = opts.grain === undefined ? 0.5 : opts.grain; // 1 = sweeping along the (horizontal) wood grain, 0 = across it
     const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
     const psiBonus = 1 + (UPGRADES[0].level - 1) * 0.25;
     const soapLevel = UPGRADES[2].level;
@@ -1683,18 +1705,21 @@ class FluidGrimeGrid {
 
         if (dist < effectiveRadius) {
           const falloff = 1 - (dist / effectiveRadius);
+          const onWood = this.material[i] === WOOD_ID;
+          const rate = onWood ? rate0 * (0.6 + 0.8 * grain) : rate0; // with the grain lifts dirt out of the pores
           this.water[i] += falloff * 0.45;
           this.moisture[i] = 1.0;
 
           // Delicate surfaces: glass and painted trim chip under a high-impact stream
           if (impact > 0) {
-            const frag = FRAGILE[this.material[i]];
+            const frag = FRAGILE[this.material[i]] * (onWood ? 0.85 + 0.3 * grain : 1); // across the grain raises fibres sooner
             if (frag && impact * psiBonus * falloff > frag) {
               const before = this.damage[i];
               this.damage[i] = Math.min(1, before + 0.34);
               this.damageDirty = true;
               if (before < 0.5 && this.damage[i] >= 0.5) {
                 chips++;
+                this.chipMat = this.material[i];
                 if (chips % 6 === 1 && this.cracks.length < 80) this.cracks.push({ x: cx, y: cy, s: Math.random() * 1000 });
               }
             }
@@ -1755,11 +1780,12 @@ class FluidGrimeGrid {
   }
 
   // Would this nozzle chip the surface under the cursor right now?
-  riskAt(x, y, impact) {
+  riskAt(x, y, impact, grain = 0.5) {
     if (impact <= 0) return false;
     const gx = Math.max(0, Math.min(this.gw - 1, Math.floor(x / GRID_SCALE)));
     const gy = Math.max(0, Math.min(this.gh - 1, Math.floor(y / GRID_SCALE)));
-    const frag = FRAGILE[this.material[gy * this.gw + gx]];
+    const m = this.material[gy * this.gw + gx];
+    const frag = FRAGILE[m] * (m === WOOD_ID ? 0.85 + 0.3 * grain : 1);
     return !!frag && impact * (1 + (UPGRADES[0].level - 1) * 0.25) > frag;
   }
 
@@ -1862,7 +1888,11 @@ class FluidGrimeGrid {
           // Softening (0..1): how much of its starting hardness the crust has lost to water or foam,
           // so the first pass visibly does something even before the stream can cut it
           const h0 = this.hard0[i], soft = h0 > 0.05 ? Math.min(1, Math.max(0, (h0 - this.hardness[i]) / Math.max(0.12, (h0 - KIND_FLOOR[kd]) * 0.5))) : 0;
-          if (kd === 9) { // barnacle shells: pale crowns with dark openings
+          if (kd === 10) { // gull droppings: chalky white with grey-green centres
+            const hh = (((gx * 2654435761) ^ (gy * 2246822519)) >>> 0) % 7;
+            const col = hh < 2 ? [120, 128, 104] : [238, 236, 226];
+            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
+          } else if (kd === 9) { // barnacle shells: pale crowns with dark openings
             const hh = (((gx * 2246822519) ^ (gy * 3266489917)) >>> 0) % 9;
             const col = hh < 2 ? [58, 52, 44] : hh < 6 ? [184, 176, 158] : [214, 208, 192];
             d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
@@ -2577,6 +2607,91 @@ function drawSwell(c, w, h) {
   for (let x = 0; x <= w + 12; x += 12) c.lineTo(x, wy + Math.sin(x * 0.02 + t * 2.2) * 4 + Math.sin(x * 0.051 - t * 3.1) * 2);
   c.stroke();
   c.restore();
+}
+
+// ---------- Contract 5, Stage 2: Teak guest dock (top-down; boards run left-right) ----------
+function dockLayout(w, h) {
+  return cached('dock' + w + 'x' + h, () => {
+    const y1 = h * 0.17, y2 = h * 0.86, n = 9, pitch = (y2 - y1) / n, gap = Math.max(5, pitch * 0.09);
+    const boards = []; for (let k = 0; k < n; k++) boards.push(y1 + k * pitch);
+    const cleats = [[w * 0.16, y1 + pitch * 0.5], [w * 0.5, y1 + pitch * 0.5], [w * 0.84, y1 + pitch * 0.5], [w * 0.16, y2 - pitch * 0.5], [w * 0.5, y2 - pitch * 0.5], [w * 0.84, y2 - pitch * 0.5]];
+    const box = [w * 0.66, y1 + pitch * 3.2, w * 0.13, pitch * 2.5];
+    const pilings = [[w * 0.03, y1 - 6], [w * 0.33, y1 - 6], [w * 0.67, y1 - 6], [w * 0.97, y1 - 6], [w * 0.03, y2 + 6], [w * 0.33, y2 + 6], [w * 0.67, y2 + 6], [w * 0.97, y2 + 6]];
+    return { y1, y2, n, pitch, gap, boards, cleats, box, pilings, pr: Math.max(14, h * 0.035), cr: Math.max(8, h * 0.018) };
+  });
+}
+function dockClassify(px, py, w, h) {
+  const L = dockLayout(w, h);
+  for (const [x, y] of L.pilings) if (Math.hypot(px - x, py - y) < L.pr) return MATERIALS.STONE;   // concrete pilings
+  if (py < L.y1 || py > L.y2) return MATERIALS.AIR;                                                 // open water
+  if (inBox(px, py, ...L.box)) return MATERIALS.PAINT;                                              // painted dock box
+  for (const [x, y] of L.cleats) if (Math.hypot(px - x, py - y) < L.cr) return MATERIALS.TRIM;     // stainless cleats
+  const k = Math.floor((py - L.y1) / L.pitch), off = py - (L.y1 + k * L.pitch);
+  if (off > L.pitch - L.gap) return MATERIALS.AIR;                                                  // gap between boards
+  return MATERIALS.WOOD;
+}
+function drawDockClean(c, w, h) {
+  const L = dockLayout(w, h);
+  c.save();
+  const sea = c.createLinearGradient(0, 0, 0, h);
+  sea.addColorStop(0, '#0e7490'); sea.addColorStop(1, '#155e75');
+  c.fillStyle = sea; c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(224,242,254,0.18)'; c.lineWidth = 2;
+  for (let k = 0; k < 40; k++) { const x = (k * 97) % w, y = (k * 53) % h; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 20, y - 5, x + 40, y); c.stroke(); }
+  // boards: warm teak with long grain lines and a few knots
+  for (let k = 0; k < L.n; k++) {
+    const y = L.boards[k], bh = L.pitch - L.gap;
+    c.fillStyle = '#0b2530'; c.fillRect(0, y + bh, w, L.gap);                    // shadow in the gap
+    const g = c.createLinearGradient(0, y, 0, y + bh);
+    const tone = ['#b7834f', '#c08c57', '#ad7845', '#ba8650'][k % 4];
+    g.addColorStop(0, tone); g.addColorStop(1, '#9a6a3c');
+    c.fillStyle = g; c.fillRect(0, y, w, bh);
+    c.strokeStyle = 'rgba(90,55,25,0.35)'; c.lineWidth = 1;
+    for (let j = 0; j < 6; j++) {
+      const gy = y + bh * (0.12 + j * 0.15);
+      c.beginPath(); for (let x = 0; x <= w; x += 20) c.lineTo(x, gy + Math.sin(x * 0.011 + k * 2 + j) * 2.2); c.stroke();
+    }
+    for (let j = 0; j < 3; j++) { const kx = ((k * 7 + j * 13) % 17) / 17 * w; c.fillStyle = 'rgba(90,55,25,0.45)'; c.beginPath(); c.ellipse(kx, y + bh * (0.3 + j * 0.2), 7, 3, 0, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = 'rgba(55,35,18,0.6)'; for (let x = w * 0.08; x < w; x += w * 0.25) { c.fillRect(x, y + bh * 0.25, 3, 3); c.fillRect(x, y + bh * 0.7, 3, 3); } // screw heads
+  }
+  // pilings
+  for (const [x, y] of L.pilings) {
+    const g = c.createRadialGradient(x - 4, y - 4, 2, x, y, L.pr);
+    g.addColorStop(0, '#e2e8f0'); g.addColorStop(1, '#64748b');
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, L.pr, 0, Math.PI * 2); c.fill();
+  }
+  // dock box and cleats
+  const [bx, by, bw, bh] = L.box;
+  c.fillStyle = '#f8fafc'; c.fillRect(bx, by, bw, bh);
+  c.strokeStyle = '#1e3a8a'; c.lineWidth = 3; c.strokeRect(bx + 4, by + 4, bw - 8, bh - 8);
+  c.fillStyle = '#1e3a8a'; c.font = `700 ${Math.round(bh * 0.16)}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('SLIP 12', bx + bw / 2, by + bh / 2);
+  for (const [x, y] of L.cleats) {
+    c.fillStyle = '#cbd5e1'; c.beginPath(); c.ellipse(x, y, L.cr * 1.6, L.cr * 0.55, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#94a3b8'; c.beginPath(); c.arc(x, y, L.cr * 0.45, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+function setupDock(g, w, h) {
+  const L = dockLayout(w, h);
+  for (let y = 0; y < g.gh; y++) {
+    for (let x = 0; x < g.gw; x++) {
+      const i = y * g.gw + x, m = g.material[i];
+      if (m === AIR_ID) continue;
+      const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+      if (m === WOOD_ID) {
+        // grey weathering everywhere, worse toward the water's edges; algae streaks follow the grain
+        const edge = Math.min(py - L.y1, L.y2 - py) / (L.y2 - L.y1);
+        g.grime[i] = Math.min(1, 0.45 + 0.25 * vnoise(x, y, 9, 41) + 0.3 * Math.max(0, 0.25 - edge) * 4);
+        if (vnoise(x * 0.35, y * 3, 3, 43) > 0.84 - Math.max(0, 0.2 - edge) * 1.2) g.setKind(i, 7); // mostly near the water
+      }
+    }
+  }
+  // gull droppings scattered along the boards, a few near every piling
+  for (let k = 0; k < Math.round(g.size / 1100); k++) g.placeBlob(Math.random() * w, L.y1 + Math.random() * (L.y2 - L.y1), 7 + Math.random() * 9, 10);
+  for (const [x, y] of L.pilings) for (let k = 0; k < 4; k++) g.placeBlob(x + (Math.random() - 0.5) * 80, y + (y < h / 2 ? 1 : -1) * (20 + Math.random() * 50), 5 + Math.random() * 6, 10);
+  // rust bleeding from the cleats
+  for (const [x, y] of L.cleats) for (let k = 0; k < 3; k++) g.placeBlob(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 16, 6 + Math.random() * 6, 4);
 }
 
 // ---------- Contract 3, Stage 1: Heavy-duty municipal bus ----------
@@ -3586,6 +3701,32 @@ function soakHintSeen() {
   return soakHintSeenFlag;
 }
 
+// Reticle motion, smoothed: tells the spray whether it is sweeping along or across the wood grain
+const sprayMotion = { x: null, y: null, vx: 0, vy: 0, acrossT: 0, tipCd: 0 };
+function trackSprayMotion(dt) {
+  const m = state.mouse;
+  if (sprayMotion.x !== null && dt > 0) {
+    const k = Math.min(1, dt * 8);
+    sprayMotion.vx += ((m.x - sprayMotion.x) / dt - sprayMotion.vx) * k;
+    sprayMotion.vy += ((m.y - sprayMotion.y) / dt - sprayMotion.vy) * k;
+  }
+  sprayMotion.x = m.x; sprayMotion.y = m.y;
+  // Teaching moment: scrubbing up and down a teak deck for a while
+  sprayMotion.tipCd = Math.max(0, sprayMotion.tipCd - dt);
+  const onWood = fluidGrid && fluidGrid.surfaceAt(m.x, m.y).mat === WOOD_ID;
+  sprayMotion.acrossT = onWood && sprayGrain() < 0.3 ? sprayMotion.acrossT + dt : Math.max(0, sprayMotion.acrossT - dt);
+  if (sprayMotion.acrossT > 1.2 && sprayMotion.tipCd <= 0) {
+    sprayMotion.acrossT = 0; sprayMotion.tipCd = 25;
+    showToast('🪵 Teak cleans fastest along the grain: sweep side to side, not up and down. Across the grain it furs sooner.', 'tip', 5000);
+  }
+}
+function sprayGrain() {
+  const vx = Math.abs(sprayMotion.vx), vy = Math.abs(sprayMotion.vy), sp = vx + vy;
+  if (sp < 40) return 0.5; // holding still: neutral
+  const a = vx / sp;
+  return Math.max(0, Math.min(1, 0.5 + (a - 0.5) * Math.min(1, (sp - 40) / 120)));
+}
+
 function resetStallCoach() {
   stallCoach.t = 0; stallCoach.cooldown = 0; stallCoach.lastMsg = ''; stallCoach.suggest = -1; stallCoach.suggestTimer = 0;
   if (fluidGrid) fluidGrid.stall = null;
@@ -3652,7 +3793,9 @@ function onSurfaceDamage(chips, nozzle) {
   sound.playDamage();
   addShake(7);
   try { if (navigator.vibrate) navigator.vibrate(35); } catch (e) {}
-  showToast(`⚠ Surface damaged! −$${cost} repair — use the 40° White or foam near glass & trim`, true);
+  const what = { 1: 'Chipped the glass', 2: 'Scuffed the trim', 4: 'Scuffed the paint', 8: 'Etched the gelcoat', 9: 'Furred the teak' }[fluidGrid && fluidGrid.chipMat] || 'Surface damaged';
+  const fix = fluidGrid && fluidGrid.chipMat === WOOD_ID ? 'use the 25°/40° along the grain, or foam' : 'use the 40° White or foam on delicate surfaces';
+  showToast(`⚠ ${what}! −$${cost} repair — ${fix}`, true);
   updateRepairHUD();
 }
 
@@ -3833,6 +3976,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 function endSpray() {
   state.mouse.down = false;
+  sprayMotion.x = null; sprayMotion.vx = 0; sprayMotion.vy = 0;
   sound.setSpray(false);
 }
 window.addEventListener('pointerup', endSpray);
@@ -3883,8 +4027,9 @@ function loop(now) {
       if (stg.update && !modalOpen()) stg.update(dt, fluidGrid, VW, VH);
       if (state.mouse.down && !modalOpen() && !state.finale) {
         const nozzle = NOZZLES[state.nozzleIdx];
+        trackSprayMotion(dt);
         const chips = fluidGrid.applySpray(state.mouse.x, state.mouse.y, nozzle.radius, nozzle.power, nozzle.isSoap,
-          { impact: nozzle.impact || 0, rate: nozzle.rate || 1 });
+          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain() });
         if (chips > 0) onSurfaceDamage(chips, nozzle);
         updateStallCoach(dt, true, state.nozzleIdx);
         const sf = fluidGrid.surfaceAt(state.mouse.x, state.mouse.y);
@@ -3999,7 +4144,7 @@ function loop(now) {
     const nozzle = NOZZLES[state.nozzleIdx];
     const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
     const r = nozzle.radius * lanceBonus;
-    const risky = fluidGrid && fluidGrid.riskAt(state.mouse.x, state.mouse.y, nozzle.impact || 0);
+    const risky = fluidGrid && fluidGrid.riskAt(state.mouse.x, state.mouse.y, nozzle.impact || 0, sprayGrain());
     ctx.strokeStyle = risky ? '#f87171' : nozzle.color;
     ctx.lineWidth = 2.5;
     if (risky) ctx.setLineDash([6, 4]); // dashed red reticle = this will chip the surface

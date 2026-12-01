@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
+- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
 - Milestone branches are cut from local `main` and tagged when verified (see below).
 
 ## Rules this work follows
@@ -24,6 +24,8 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `guardtest.js`: frame-rate guard lowers resolution, then turns off the damp layer
 - `hulltest.js`: marina swell, underwater blocking, foam wash-off, nozzle balance, scripted full clear vs par
 - `marinadone.js`: marina contract completion, career stars and save
+- `docktest.js`: teak grain speed and furring, scripted clear, grain tip
+- `scalesim.js`: same scripted player at several window sizes, to check par fairness
 - `perf.js`: frames per second while spraying, for comparing builds
 - `play2.js`: bot that sweeps a whole stage and logs progress
 
@@ -73,6 +75,18 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: hulltest passes at 1920x1080, 1366x768 and 844x390 (touch). It covers the swell range, blocked underwater spray, foam wash-off, nozzle balance, and a scripted player that foams stubborn patches, rinses with 25° and works low during the low swell. That player reached 98% in 743s on desktop (par 630s), 293s on laptop (par 319s) and 83s on phone (par 140s), so 3★ time is reachable with the starting rig. marinadone confirms the contract-complete card, 30/30 career stars and the save row. All earlier suites pass, and the frame rate is unchanged.
 - **Unverified:** how it feels to a person. The swell speed and par are tuned against a scripted player, not human play.
 
+### M5: teak dock stage and a big-screen fairness fix (branch `m5-teak-dock`, tag `checkpoint/m5-teak-dock`)
+- Harbor Point Marina gets a second stage, **Teak Guest Dock** ($900, par 230s). The contract total is now $2200. It's a top-down floating dock with gaps between the boards, concrete pilings, cleats and a dock box.
+- New material, teak: soft, so the 0° and 15° fur it. New stubborn kind, gull droppings.
+- New mechanic, the wood grain: on teak, sweeping along the grain (side to side) cleans up to 1.4x faster. Sweeping across it (up and down) cleans at 0.6x and furs sooner, because the fur threshold drops by 15%. That makes the 15° safe along the grain but damaging across it. The reticle's red risk warning takes the grain into account. A tip appears if you keep scrubbing across the grain. Damage toasts now name the surface ("Furred the teak", "Etched the gelcoat", "Chipped the glass" and so on).
+- **Fairness fix (Milestone H):** a scripted player showed that bigger screens were disproportionately harder, beyond what the area-scaled par allows. On the old build, the walkway at 1920x1080 never reached 98% within 3000s, while 1366x768 took 403s. There were three causes, all fixed in `FluidGrimeGrid`:
+  1. Dust re-soiled washed cells over long jobs. Dust now only thickens dirt that is already visible.
+  2. Dry-heat baking had no cap, so long jobs hardened the dirt past what the 25° could cut. Baking is now capped at the starting hardness + 0.2.
+  3. Regrowth ran at the same rate however long the job took. Regrowth is now slowed by the same area factor that scales par, so it is unchanged at 1280x720 and below.
+  After the fix, the walkway takes 376s at 1366x768 and 847s at 1920x1080 (2.25x the time for 1.98x the area). The dock takes 214s / 457s and the hull 235s / 532s.
+- Evidence: docktest passes at desktop, laptop and phone landscape. It covers grain speed and furring with identical test patches, a scripted clear without damage under 1.5x par, the grain tip from real mouse input, and the "Furred the teak" toast. hulltest and marinadone pass across both stages (33/33 career stars). All earlier suites pass.
+- **Unverified:** the fairness fix makes long jobs on big screens easier for all stages, and the in-game feel needs a human check. With this scripted player there is still about 14% non-linearity between 1366x768 and 1920x1080.
+
 ## Open defects and gaps
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
 - Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
@@ -80,7 +94,7 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. A second marina stage (floating teak dock: soft wood that furs under high pressure, plus gull droppings), then a residential driveway contract with a surface-cleaner attachment.
+1. A residential driveway contract with a surface-cleaner attachment (a new piece of equipment in the Rig Shop).
 2. Make tiptest's spot search deterministic.
 
 ## Approval still required
