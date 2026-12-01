@@ -119,14 +119,14 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 ## Open defects and gaps
 - The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
 - `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
-- New game in the same page session keeps upgrades and equipment bought earlier (a pre-existing quirk, since `startGame(false)` doesn't reset `UPGRADES`). A page reload clears it.
+- `startGame(false)` doesn't reset upgrades, equipment or stage progress. The start menu can't be reopened during a session, so players can't hit this today, but any future in-game route back to the menu must reset them.
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
 - Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
 - On phone portrait the before/after image is narrow (portrait aspect, about 100x220 px).
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. A new game should reset upgrades and equipment.
+1. A pause menu with Resume, Restart stage and Main menu (and the new-game reset that needs).
 2. Seed `Math.random` in hulltest and tiptest so their runs are repeatable, and investigate the rare hull layout that stalls at 97%.
 
 ## Approval still required
