@@ -4,8 +4,8 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- Local `main` = PR #6 merged locally (tag `checkpoint/pr6-merged`). Milestones are stacked branches on top: `m1-restoration-reveal` → `m2-audio-feedback` → `m3-wet-drying` → `m4-marina-contract` → `m5-teak-dock` → `m6-surface-cleaner` → `m7-residence` → `m8-finish-hint` → `m9-pause-menu` → `m10-residence-polish`. Remote `main` is still `b855b9c` (PR #5). Nothing has been pushed since.
-- Milestone branches are cut from local `main` and tagged when verified (see below).
+- 2026-12-18: M1–M10 restored from the project backup bundle and pushed as `milestones-m1-m10` (PR #7, includes PR #6). M11 is `m11-hot-water-burner`, stacked on it (PR #8). Remote `main` is still `b855b9c` (PR #5) until the owner approves.
+- Milestone branches are tagged when verified (see below).
 
 ## Rules this work follows
 - Nothing goes to remote `main` without desktop and laptop screenshots and the owner's OK.
@@ -14,7 +14,11 @@ The whole game is `index.html`. There is no build step, so "compiles" means the 
 - Original assets only: all art is drawn in code and all audio is synthesized with Web Audio.
 
 ## How to test
-Playwright scripts live in the project files under `tests/` (they expect the repo at `/home/user/paintscope`):
+Playwright scripts live in the project files under `tests/` (they expect the repo at `/home/user/paintscope`). Copy them to a scratch folder first; running from the mount fails with uv_cwd.
+- `suite.sh`: runs every suite in three lanes, logs to `logs/`. Where Playwright's own Chromium can't be downloaded, run with `CHROME_PATH=/usr/bin/google-chrome`; `chromefix.js` (preloaded with `node -r`) points Playwright at that Chrome.
+- `burnertest.js`: hot-water burner purchase, dock toggle, grease balance, real input, fuel on the payout, stall tip, save/load
+- `burnerecon.js W H`: scripted full clears, cold + foam vs hot + foam vs toggling, with fuel and payout
+- `hullseed.js W H from to`: replays the hull scripted player over a range of seeds (shares `hullsim.js` with hulltest)
 - `soaktest.js`: soak ring, softening visuals, one-time tip, par scaling
 - `finaletest.js`: finishing rinse, before/after card, payout, save, next stage
 - `tiptest.js`: nozzle-stall hint layout and dismissal (desktop, laptop, phone, phone landscape)
@@ -139,18 +143,36 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
 - Evidence: polishtest passes at desktop and laptop. Wet oil goes from 2 distinct colours to 34–55 over the same cells, and damage sounds play for glass, teak and sand with the right particles. All 13 other suites pass, though surfacetest needed a rerun (see open defects). Spraying runs at 45 fps, the same as M9 on this machine. Screenshot: `screenshots/residence/*-wet-oil-sheen.png`.
 - **Unverified:** how the new damage sounds sound to a person.
 
+### Test stabilization (2026-12-18)
+- **hulltest desktop stall at 97%:** the scripted player, not the game. It only foamed blocks with more than 6 stubborn cells, so a block holding 5 or 6 rust cells that the 25° can't cut stayed the dirtiest block forever, and the bot bounced between two of them until its 1500s limit. Seeding `Math.random` when the page opens wasn't enough to replay it, because the live game loop uses random numbers for a varying number of frames first. The sim now reloads the stage under a seeded RNG inside one synchronous call (`hullsim.js`) and foams any stubborn block on its third visit. Seed 8 stalled every time before the fix. After it, seeds 1–18 all clear at 1920x1080 in 473–504s (par 630).
+- **surfacetest TimeoutError:** three harness races, all under load. (1) The legacy save was planted by an init script guarded by a sessionStorage flag. The flag wasn't always committed before the later reload, so the old save came back over the new one. It now plants only when no save exists. (2) Headless Chromium on file:// sometimes gives a page reloaded under load a stale view of localStorage. `reloadWithSave` waits for the expected save and reloads again if needed. This happened in about 1 of 5 loaded runs and always recovered on the next reload. (3) Fixed 100ms waits after the wheel and key 6 now wait for the result. 5 parallel runs alongside hulltest and docktest all pass.
+- No game code changed for either flake.
+
+### M11: hot-water burner (branch `m11-hot-water-burner`)
+- New Rig Shop equipment, the **Diesel Hot-Water Burner**, costs $800. It isn't a nozzle. It's a 🔥 toggle at the end of the dock (key B, or tap). It's lit when you buy it, and the on/off state is saved (`burnerOn`). Older saves load with no burner.
+- Hot water melts grease. On gum/tar, engine oil and sunscreen (`GREASE`), the extra cutting threshold drops by 80% and the base threshold by 20%, so the 25° cuts them without foam or the 0°. On the patio, that means the grill grease comes off without blowing out joint sand. Everything else gets +8% effective pressure, which mostly helps with lightly baked dirt.
+- It burns diesel while you spray hot: $0.15/s at 1280x720. The rate scales down with the play area the same way par scales up, so the same job costs the same fuel on any screen. The dock shows the running cost, and the results card has a "Burner fuel" line that comes off the total.
+- Feedback: steam rolls off the spray, the reticle gets a warm orange halo, and lighting it plays a low whoomph. If you stall on grease with it switched off, the stall coach says so and pulses 🔥.
+- Evidence: burnertest passes at desktop, laptop and phone landscape (touch). Results for 12s of the 25° on one stain, cold / hot / foamed:
+  - Driveway oil: 0% / 91% / 42%.
+  - Walkway gum: 0% / 90% / 76%.
+  - Fuel-bay oil: 0% / 90% / 42%.
+  - Pool sunscreen: 0% / 90% in 9.9s / 93% in 0.2s (foam is still the tool there).
+  - Patio grill grease with the 25° over 20s: 0% cold, 99% hot, with no sand joints blown.
+  - All 16 suites pass. Screenshots: `screenshots/hot-water-burner/`.
+- Economy (burnerecon at 1366x768, foam-first bot): hot + foam is 7% faster on the driveway, 4% faster on the patio, 31% faster on the fuel bay and 13% faster on the walkway. Fuel costs $25, $32, $47 and $54. Net payout is about even on the residence, +$167 on the fuel bay and −$54 on the walkway. That bot is far over par on the walkway, so it gets no speed bonus to offset the fuel. A bot that lights the burner only on grease blocks pays $1–20 and finishes within a few seconds of cold + foam.
+- **Unverified:** whether $800 and the fuel rate feel right to a person, and how the whoomph sounds. The bot doesn't use the 0°, so it understates the burner's real value, which is avoiding 0° damage and foam passes on oily spots.
+
 ## Open defects and gaps
-- `surfacetest.js` hit a Playwright TimeoutError twice, both times late in a long back-to-back suite run (right after hulltest and docktest). It passed 6 of 6 times when run alone, including 4 runs in parallel. That points to a 30s action timeout under machine load rather than a game fault, but this isn't proven.
 - The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
-- `hulltest.js` desktop: in 1 of 6 unseeded runs, the scripted player got stuck at 97.1% and hit its 1500s limit. Seeded runs give the same result on M5 and M6 (501s vs 482s), and the 4 extra unseeded desktop runs on M6 all passed (486–557s). The dirt layout is random, so this is either a rare layout the bot can't finish or an unfair one. The root cause isn't known yet. The test should seed `Math.random`.
 - `tiptest.js` phone-landscape fails about 1 run in 3: the random gum-spot search sometimes picks a spot where no stall tip appears. It fails before any stage completes, so it doesn't touch M1's code, and two reruns passed. Still unverified whether it also happens on the PR #6 build. It should be made deterministic.
 - Test timing: `finaletest.js` now waits 500ms between dragging the slider and tapping Next. In mobile emulation a tap within about 300ms of a drag is sometimes treated as a double-tap and swallowed. A person is unlikely to hit this, but it's possible. `soaktest.js` "ring fills" sometimes misses its +20% threshold when the headless frame rate dips (seen 1 in 4 runs).
 - On phone portrait the before/after image is narrow (portrait aspect, about 100x220 px).
 - Visual fidelity gaps still open: flat lighting, no wet sheen or drying fronts on clean surfaces, simple equipment art.
 
 ## Next highest-impact candidates
-1. Make surfacetest's clicks robust (wait for the shop button to be stable).
-2. Seed `Math.random` in hulltest and tiptest so their runs are repeatable, and investigate the rare hull layout that stalls at 97%.
+1. Seed `Math.random` in tiptest so its phone-landscape gum search is repeatable.
+2. A person should listen to and play through the M2, M10 and M11 sounds and the burner economy.
 
 ## Approval still required
 - Pushing PR #6's local merge and any milestone branch to GitHub.

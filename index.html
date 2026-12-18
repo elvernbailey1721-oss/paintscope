@@ -192,6 +192,12 @@
   .nozzle-key { font-size: 11px; color: #94a3b8; font-weight: 600; }
   .nozzle-btn.unavail { opacity: 0.35; cursor: not-allowed; }
   .nozzle-btn.unavail:hover { background: rgba(30, 41, 59, 0.9); border-color: #475569; }
+  .burner-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 12px; min-width: 64px; gap: 2px;
+    background: rgba(30, 41, 59, 0.9); border: 1px dashed #64748b; border-radius: 10px; cursor: pointer; transition: all 0.2s; }
+  .burner-btn .burner-flame { font-size: 16px; filter: grayscale(1) opacity(0.5); transition: filter 0.2s; }
+  .burner-btn.lit { border: 1px solid #f97316; background: rgba(124, 45, 18, 0.85); box-shadow: 0 0 12px rgba(249, 115, 22, 0.35); }
+  .burner-btn.lit .burner-flame { filter: none; }
+  .burner-btn.suggest { animation: nozzleSuggest 1s ease-in-out 5; border-color: #fbbf24; }
   .shop-sec { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #a78bfa; margin: 6px 0 -4px; }
   .card.owned { border-color: #7c3aed; }
 
@@ -252,6 +258,8 @@
     #hud-bottom { bottom: 8px; width: calc(100vw - 16px); }
     #nozzle-dock { padding: 6px; gap: 4px !important; justify-content: space-between; width: 100%; }
     .nozzle-btn { min-width: 0; flex: 1; padding: 6px 2px; }
+    .burner-btn { min-width: 0; flex: 0.8; padding: 4px 2px; }
+    .burner-btn .burner-flame { font-size: 13px; }
     .nozzle-name { display: none; }
     #hint { bottom: auto !important; top: 206px; font-size: 12px; }
     .modal { padding: 18px; }
@@ -975,6 +983,20 @@ class SoundEngine {
     src.connect(hp); hp.connect(ng); ng.connect(c.destination);
     src.start(now);
   }
+  // Burner lighting: a short low whoomph of filtered noise
+  playIgnite() {
+    if (!this.enabled) return;
+    if (!this.ctx) this.init();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const c = this.ctx, now = c.currentTime, len = Math.floor(c.sampleRate * 0.5);
+    const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) { const k = i / len; d[i] = (Math.random() * 2 - 1) * Math.min(1, k * 12) * Math.pow(1 - k, 1.6); }
+    const src = c.createBufferSource(); src.buffer = buf;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(260, now); lp.frequency.exponentialRampToValueAtTime(900, now + 0.12); lp.frequency.exponentialRampToValueAtTime(180, now + 0.5);
+    const g = c.createGain(); g.gain.value = 0.5;
+    src.connect(lp); lp.connect(g); g.connect(this.sfxBus || c.destination);
+    src.start(now);
+  }
   playChime() {
     if (!this.enabled) return;
     if (!this.ctx) this.init();
@@ -1007,6 +1029,7 @@ function saveGame(over = {}) {
       stageIdx: over.stageIdx ?? state.stageIdx,
       upgrades: UPGRADES.map(u => u.level),
       equipment: EQUIPMENT.map(e => !!e.owned),
+      burnerOn: !!state.burnerOn,
       completed: PROJECTS.map(p => p.stages.map(st => !!st.completed)),
       stars: PROJECTS.map(p => p.stages.map(st => st.stars || 0)),
       bonus: PROJECTS.map(p => !!p.bonusPaid),
@@ -1049,6 +1072,7 @@ function applySave(d) {
   (d.completed || []).forEach((row, pi) => (row || []).forEach((c, si) => { if (PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].completed = !!c; }));
   (d.bonus || []).forEach((b, pi) => { if (PROJECTS[pi]) PROJECTS[pi].bonusPaid = !!b; });
   EQUIPMENT.forEach((e, i) => { e.owned = !!(Array.isArray(d.equipment) && d.equipment[i]); });
+  state.burnerOn = d.burnerOn !== false;
   (d.last || []).forEach((row, pi) => (row || []).forEach((l, si) => { if (l && PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].last = l; }));
   (d.stars || []).forEach((row, pi) => (row || []).forEach((n, si) => { if (PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].stars = Math.max(0, Math.min(3, n | 0)); }));
 }
@@ -1069,6 +1093,7 @@ function resetProgress() {
   state.projectIdx = 0; state.stageIdx = 0; state.nozzleIdx = 1;
   UPGRADES.forEach(u => { u.level = 1; });
   EQUIPMENT.forEach(e => { e.owned = false; });
+  state.burnerOn = true;
   PROJECTS.forEach(p => { p.bonusPaid = false; p.stages.forEach(st => { st.completed = false; st.stars = 0; st.last = null; }); });
 }
 
@@ -1348,8 +1373,17 @@ const UPGRADES = [
 ];
 // One-off attachments bought in the Rig Shop. nozzle = the NOZZLES slot it unlocks.
 const EQUIPMENT = [
-  { id: 'surface', name: '20" Rotary Surface Cleaner', desc: 'A hooded spinning spray bar for walkways, decks and docks. Cleans an even swath with no streaks, much faster than a fan tip on loose grime. Flat ground only; foam crust first.', cost: 650, owned: false, nozzle: 5 }
+  { id: 'surface', name: '20" Rotary Surface Cleaner', desc: 'A hooded spinning spray bar for walkways, decks and docks. Cleans an even swath with no streaks, much faster than a fan tip on loose grime. Flat ground only; foam crust first.', cost: 650, owned: false, nozzle: 5 },
+  { id: 'burner', name: 'Diesel Hot-Water Burner', desc: 'Heats the water to 80°C. Hot water melts grease: engine oil, gum and sunscreen come off with a safe fan tip, no foam or 0° needed, and it loosens lightly baked dirt too. Burns diesel while you spray, which comes off the payout, so switch it off for plain dirt.', cost: 800, owned: false, nozzle: -1 }
 ];
+const BURNER = EQUIPMENT.find(e => e.id === 'burner');
+const BURNER_FUEL = 0.15; // dollars per second of trigger time with the burner lit, at 1280x720
+// Jobs take longer on bigger windows (par scales with area), so the fuel rate scales down to match:
+// the same job burns the same diesel whatever the screen size.
+function burnerFuelRate() { return BURNER_FUEL / Math.max(0.5, Math.min(9, VW * VH / (1280 * 720))); }
+// Grease-type stubborn kinds that hot water emulsifies: 1 gum/tar, 4 engine oil, 6 sunscreen
+const GREASE = [0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0];
+function burnerLit() { return BURNER.owned && state.burnerOn; }
 
 // ================= STATE =================
 let state = {
@@ -1372,7 +1406,8 @@ let state = {
   weatherLocked: false,
   shake: 0,
   contractIdx: 0,
-  stats: { etchedCells: 0, incidents: 0, repairPenalty: 0, lastIncident: -99 },
+  stats: { etchedCells: 0, incidents: 0, repairPenalty: 0, lastIncident: -99, fuel: 0 },
+  burnerOn: true, // only matters once the burner is owned
   pendingResults: null
 };
 
@@ -1766,6 +1801,7 @@ class FluidGrimeGrid {
     const rate0 = opts.rate || 1;      // cutting-speed multiplier
     const grain = opts.grain === undefined ? 0.5 : opts.grain; // 1 = sweeping along the (horizontal) wood grain, 0 = across it
     const flat = !!opts.flat; // rotary surface cleaner: even coverage under the hood, little run-off
+    const hot = !!opts.hot;   // hot-water burner lit: grease kinds soften and lose most of their extra threshold
     const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
     const psiBonus = 1 + (UPGRADES[0].level - 1) * 0.25;
     const soapLevel = UPGRADES[2].level;
@@ -1780,7 +1816,7 @@ class FluidGrimeGrid {
     this.splat = { n: 0, r: 0, g: 0, b: 0 }; // dirt stripped this call, colour-weighted, for splatter particles
     // Stall stats for the coach hint: dirty cells under the spray, how many this nozzle can't cut,
     // the cut threshold they need, whether they're foamed, and the most fragile surface among them
-    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0, soakSum: 0, soakN: 0, under: 0 };
+    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0, soakSum: 0, soakN: 0, under: 0, grease: 0 };
 
     for (let gy = startY; gy <= endY; gy++) {
       for (let gx = startX; gx <= endX; gx++) {
@@ -1822,9 +1858,12 @@ class FluidGrimeGrid {
             this.hardness[i] = Math.max(KIND_FLOOR[this.stubborn[i]], this.hardness[i] - falloff * 0.03 * soapLevel);
           } else {
             // Cutting needs a minimum power that rises with hardness; gum / oil spots add more
-            const threshold = (0.25 + 0.55 * this.hardness[i]) * MATERIAL_CUT[this.material[i]] + KIND_THR[this.stubborn[i]];
+            const hg = hot && GREASE[this.stubborn[i]];
+            const kThr = hg ? KIND_THR[this.stubborn[i]] * 0.2 : KIND_THR[this.stubborn[i]];
+            const cutMul = MATERIAL_CUT[this.material[i]] * (hg ? 0.8 : 1);
+            const threshold = (0.25 + 0.55 * this.hardness[i]) * cutMul + kThr;
             const foamBoost = this.foam[i] > 0.5 ? 1.6 + (soapLevel - 1) * 0.3 : 1.0;
-            const effectivePSI = nozzlePower * psiBonus * foamBoost * 1.1; // wet-surface bonus
+            const effectivePSI = nozzlePower * psiBonus * foamBoost * 1.1 * (hot ? 1.08 : 1); // wet-surface bonus; hot water loosens everything a little
             if (this.grime[i] > 0.05 && falloff > 0.4) {
               st.dirty++;
               // Stalled: too weak to cut this cell even at the centre of the stream, or so close
@@ -1832,6 +1871,7 @@ class FluidGrimeGrid {
               // cone the cell sits, so a sweeping player doesn't trip it on the soft edges.
               if ((effectivePSI - threshold) * rate < 0.01) {
                 st.stalled++;
+                if (GREASE[this.stubborn[i]] && !hot) st.grease++;
                 st.thrSum += threshold;
                 if (this.foam[i] > 0.5) st.foamed++;
                 const frag = FRAGILE[this.material[i]];
@@ -1840,7 +1880,7 @@ class FluidGrimeGrid {
                 // cell has softened from its starting hardness. Cells water can never soften enough
                 // (gum under a wide fan) are left out, so the ring only promises what soaking delivers.
                 const kd = this.stubborn[i];
-                const hCut = ((effectivePSI - 0.01 / rate - KIND_THR[kd]) / MATERIAL_CUT[this.material[i]] - 0.25) / 0.55;
+                const hCut = ((effectivePSI - 0.01 / rate - kThr) / cutMul - 0.25) / 0.55;
                 if (hCut > KIND_FLOOR[kd]) {
                   const h0 = Math.max(this.hard0[i], this.hardness[i]);
                   st.soakSum += h0 > hCut ? Math.max(0, Math.min(1, (h0 - this.hardness[i]) / (h0 - hCut))) : 1;
@@ -3313,7 +3353,7 @@ function loadStage(projectIdx, stageIdx, announce = true) {
   state.pctClean = 0;
   if (announce) {
     state.stageTime = 0;
-    state.stats = { etchedCells: 0, incidents: 0, repairPenalty: 0, lastIncident: -99 };
+    state.stats = { etchedCells: 0, incidents: 0, repairPenalty: 0, lastIncident: -99, fuel: 0 };
     state.pendingResults = null;
   }
 
@@ -3442,6 +3482,11 @@ function spawnSprayParticles(x, y, nozzle) {
   const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
   const radius = nozzle.radius * lanceBonus;
   const wind = state.currentWeather.windX * 10;
+  if (burnerLit() && !nozzle.isSoap && Math.random() < 0.7) { // hot water: soft steam rolls up off the surface
+    const a = Math.random() * Math.PI * 2, d = Math.random() * radius * 0.8;
+    pushParticle({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: (Math.random() - 0.5) * 0.8 + wind * 0.15, vy: -0.7 - Math.random() * 0.7,
+      life: 1, g: -0.004, decay: 0.55, color: 'rgba(241,245,249,0.22)', size: 9 + Math.random() * 10 });
+  }
 
   if (nozzle.surface) { // the hood keeps the spray in: a little mist and grey water escape at the skirt
     for (let i = 0; i < 4; i++) {
@@ -3560,8 +3605,9 @@ function computeResults(stage, firstClear, finalPct) {
   const precisionBonus = clean ? Math.round(base * 0.25) : 0;
   const gross = base + speedBonus + precisionBonus;
   const repairs = Math.min(st.repairPenalty, gross);
+  const fuel = Math.min(Math.round(st.fuel || 0), gross - repairs);
   const stars = 1 + (time <= par * 1.5 ? 1 : 0) + (clean ? 1 : 0);
-  return { base, speedBonus, precisionBonus, repairs, total: gross - repairs, par, time, clean, incidents: st.incidents,
+  return { base, speedBonus, precisionBonus, repairs, fuel, total: gross - repairs - fuel, par, time, clean, incidents: st.incidents,
            etched: st.etchedCells, stars, pct: finalPct, firstClear };
 }
 
@@ -3713,6 +3759,7 @@ function showResults(r, stage, proj) {
       r.precisionBonus ? `+$${r.precisionBonus}` : '$0', r.precisionBonus ? 'pos' : ''],
     ['Repair penalties', r.repairs ? `−$${r.repairs}` : '$0', r.repairs ? 'neg' : '']
   ];
+  if (r.fuel || BURNER.owned) rows.push(['Burner fuel<small>diesel for hot water</small>', r.fuel ? `−$${r.fuel}` : '$0', r.fuel ? 'neg' : '']);
   document.getElementById('res-rows').innerHTML = rows.map(([k, v, c]) =>
     `<div class="res-row"><span>${k}</span><span class="${c}">${v}</span></div>`).join('');
   document.getElementById('res-total').textContent = `$${r.total}`;
@@ -3906,6 +3953,8 @@ function stallAdvice(st, cur) {
   const foamKey = state.touchInput ? 'Soft-Wash Foam' : 'Soft-Wash Foam (5)';
   const held = cur, curName = NOZZLES[cur].name;
   if (NOZZLES[cur].surface) cur = 2; // the cleaner rinses like the 25°: advise as if from there
+  if (BURNER.owned && !state.burnerOn && st.grease / st.stalled > 0.5 && !NOZZLES[cur].isSoap) // cold water on grease: the burner is the fix
+    return { n: 'burner', msg: `💡 That's grease. Light the burner (${state.touchInput ? 'tap 🔥' : 'press B'}): hot water melts oil, gum and sunscreen.` };
   // Rinse nozzles that can't hurt this surface, weakest (widest) first
   const order = NOZZLES.map((n, i) => i).filter(i => !NOZZLES[i].isSoap && nozzleAvailable(i))
     .sort((a, b) => NOZZLES[a].power - NOZZLES[b].power).filter(i => nozzleSafe(i, minFrag));
@@ -4157,7 +4206,26 @@ function buildNozzleDock() {
       <span class="nozzle-name">${n.name}</span>
       <span class="nozzle-key">[${idx + 1}]${n.impact >= 0.5 ? ' <span class="nozzle-warn" title="Chips glass & trim">⚠</span>' : ''}</span>
     </button>
-  `).join('');
+  `).join('') + (BURNER.owned ? `
+    <button id="burner-btn" class="burner-btn${state.burnerOn ? ' lit' : ''}${stallCoach.suggest === 'burner' ? ' suggest' : ''}" onclick="toggleBurner()" title="Hot-water burner: melts grease, gum and sunscreen. Burns diesel while spraying (comes off the payout).">
+      <span class="burner-flame">🔥</span>
+      <span class="nozzle-name">${state.burnerOn ? 'Hot' : 'Cold'}</span>
+      <span class="nozzle-key" id="burner-fuel">${state.touchInput ? '' : '[B] '}$${Math.round(state.stats.fuel || 0)}</span>
+    </button>` : '');
+}
+
+// Hot-water burner: a toggle beside the nozzles, not a nozzle of its own
+function toggleBurner(on) {
+  if (!BURNER.owned) return;
+  state.burnerOn = on === undefined ? !state.burnerOn : !!on;
+  if (stallCoach.suggest === 'burner') { stallCoach.suggest = -1; stallCoach.suggestTimer = 0; hideTip(); }
+  if (state.burnerOn) sound.playIgnite();
+  saveGame();
+  buildNozzleDock();
+}
+function updateBurnerButton() {
+  const f = document.getElementById('burner-fuel');
+  if (f) f.textContent = `${state.touchInput ? '' : '[B] '}$${Math.round(state.stats.fuel || 0)}`;
 }
 
 function selectNozzle(idx) {
@@ -4295,7 +4363,7 @@ function renderShopModal() {
       <div class="card${e.owned ? ' owned' : ''}">
         <div class="card-info">
           <h3>${e.name}${e.owned ? ' ✓' : ''}</h3>
-          <p>${e.desc}${e.owned ? ` <b style="color:#c4b5fd">Fitted: ${state.touchInput ? 'tap its button' : `press ${e.nozzle + 1}`} on flat ground.</b>` : ''}</p>
+          <p>${e.desc}${e.owned ? ` <b style="color:#c4b5fd">${e.id === 'burner' ? `Fitted: ${state.touchInput ? 'tap 🔥 in the dock' : 'press B or click 🔥'} to switch it on or off.` : `Fitted: ${state.touchInput ? 'tap its button' : `press ${e.nozzle + 1}`} on flat ground.`}</b>` : ''}</p>
         </div>
         <button class="primary" ${e.owned || state.cash < e.cost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''} onclick="buyEquipment(${idx})">
           ${e.owned ? 'OWNED' : `Buy ($${e.cost})`}
@@ -4314,6 +4382,11 @@ function buyEquipment(idx) {
   updateHUD();
   renderShopModal();
   buildNozzleDock();
+  if (e.id === 'burner') {
+    state.burnerOn = true; saveGame(); buildNozzleDock(); sound.playIgnite();
+    showToast(`🔥 Burner lit. Hot water strips oil, gum and sunscreen with a safe fan tip. It burns diesel while you spray, so ${state.touchInput ? 'tap 🔥' : 'press B'} to run cold on plain dirt.`, 'tip', 7000);
+    return;
+  }
   showToast(`🌀 ${e.name} fitted. ${state.touchInput ? 'Tap its button' : `Press ${e.nozzle + 1}`} on walkways, decks and docks for a fast, even, streak-free clean. Foam crust first.`, 'tip', 6000);
 }
 
@@ -4408,6 +4481,7 @@ window.addEventListener('keydown', e => {
     triggerDirtScan();
   }
   if (e.key.toLowerCase() === 'w' && state.mode === 'play' && !modalOpen()) nextWeather();
+  if (e.key.toLowerCase() === 'b' && state.mode === 'play' && !modalOpen()) toggleBurner();
   if (e.key === 'Escape') {
     if (document.getElementById('results-modal').classList.contains('open')) resultsNext(); // never strand a finished stage
     else if (document.getElementById('start-menu').classList.contains('open')) return;  // the menu isn't a modal to close
@@ -4448,7 +4522,8 @@ function loop(now) {
         const nozzle = NOZZLES[state.nozzleIdx];
         trackSprayMotion(dt);
         const chips = fluidGrid.applySpray(state.mouse.x, state.mouse.y, nozzle.radius, nozzle.power, nozzle.isSoap,
-          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain(), flat: !!nozzle.surface });
+          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain(), flat: !!nozzle.surface, hot: burnerLit() && !nozzle.isSoap });
+        if (burnerLit() && !nozzle.isSoap) { state.stats.fuel += dt * burnerFuelRate(); updateBurnerButton(); }
         if (chips > 0) onSurfaceDamage(chips, nozzle);
         updateStallCoach(dt, true, state.nozzleIdx);
         const sf = fluidGrid.surfaceAt(state.mouse.x, state.mouse.y);
@@ -4572,6 +4647,10 @@ function loop(now) {
     ctx.arc(state.mouse.x, state.mouse.y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (burnerLit() && !nozzle.isSoap) { // a warm halo says the water is hot
+      ctx.strokeStyle = 'rgba(251,146,60,0.55)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(state.mouse.x, state.mouse.y, r + 4, 0, Math.PI * 2); ctx.stroke();
+    }
     if (nozzle.surface) drawSurfaceHood(dt, r);
     drawSoakRing(dt, r);
     ctx.beginPath();
