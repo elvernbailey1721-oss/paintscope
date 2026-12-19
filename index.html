@@ -68,6 +68,11 @@
   .progress-wrap { width: 190px; height: 14px; background: #0f172a; border-radius: 7px; overflow: hidden; border: 1px solid #334155; }
   .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8, #34d399); transition: width 0.1s linear; }
   .pct-text { font-weight: 800; font-size: 15px; min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; color: #f8fafc; }
+  .pct-text.pop { animation: pctPop 0.7s ease-out; }
+  @keyframes pctPop { 0% { transform: scale(1); color: #f8fafc; } 25% { transform: scale(1.35); color: #6ee7b7; text-shadow: 0 0 12px rgba(52,211,153,0.8); } 100% { transform: scale(1); color: #f8fafc; } }
+  .progress-wrap.pop { animation: barPop 0.7s ease-out; }
+  @keyframes barPop { 0% { box-shadow: 0 0 0 rgba(52,211,153,0); } 25% { box-shadow: 0 0 14px rgba(52,211,153,0.9); } 100% { box-shadow: 0 0 0 rgba(52,211,153,0); } }
+  @media (prefers-reduced-motion: reduce) { .pct-text.pop, .progress-wrap.pop { animation: none; } }
   .cash { color: #34d399; font-weight: 900; font-size: 18px; font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgba(52, 211, 153, 0.3); }
 
   button {
@@ -185,6 +190,10 @@
   .nozzle-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.8); box-shadow: 0 0 8px rgba(0,0,0,0.5); }
   .nozzle-name { font-size: 12px; font-weight: 700; color: #f8fafc; }
   .nozzle-key { font-size: 11px; color: #94a3b8; font-weight: 600; }
+  .nozzle-btn.unavail { opacity: 0.35; cursor: not-allowed; }
+  .nozzle-btn.unavail:hover { background: rgba(30, 41, 59, 0.9); border-color: #475569; }
+  .shop-sec { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #a78bfa; margin: 6px 0 -4px; }
+  .card.owned { border-color: #7c3aed; }
 
   /* Cutscene Overlay */
   #cutscene-ui {
@@ -358,6 +367,28 @@
   .res-total { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 2px 4px; font-size: 18px; font-weight: 800; }
   .res-total strong { color: #34d399; font-size: 28px; }
   .res-clean { color: #94a3b8; font-size: 13px; margin-top: 6px; text-align: left; }
+  /* Before / after comparison on the results card: drag the divider */
+  .compare { position: relative; margin: 4px auto 14px; border-radius: 12px; overflow: hidden; border: 1px solid #334155;
+    touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; line-height: 0; max-width: 100%; width: fit-content; }
+  .compare canvas { display: block; position: static; inset: auto; width: auto; height: auto; max-width: 100%; max-height: min(30vh, 260px); touch-action: none; }
+  @media (max-height: 900px) {
+    #results-modal .modal { padding: 18px 24px; }
+    #results-modal .stars { font-size: 34px; margin: 0 0 10px; }
+    #results-modal .res-row { padding: 6px 2px; }
+    #results-modal .res-total { padding-top: 8px; }
+    #results-modal .modal-footer { margin-top: 12px !important; }
+    #results-modal p.sub { margin-bottom: 6px !important; }
+    .compare { margin-bottom: 8px; }
+    .compare canvas { max-height: min(26vh, 220px); }
+  }
+  .compare .cmp-tag { position: absolute; top: 8px; padding: 3px 8px; border-radius: 6px; font: 700 11px system-ui, sans-serif;
+    line-height: 1.4; letter-spacing: 0.08em; background: rgba(15,23,42,0.78); color: #e2e8f0; pointer-events: none; }
+  .compare .cmp-tag.before { left: 8px; } .compare .cmp-tag.after { right: 8px; color: #7dd3fc; }
+  .compare .cmp-bar { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #f8fafc;
+    box-shadow: 0 0 10px rgba(125,211,252,0.9); pointer-events: none; }
+  .compare .cmp-bar::after { content: '⇆'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 28px; height: 28px; border-radius: 50%; background: #f8fafc; color: #0f172a; font: 700 15px/28px system-ui, sans-serif; text-align: center; }
+
 
   #hint {
     position: fixed;
@@ -388,7 +419,7 @@
 <div class="modal-backdrop open" id="start-menu" style="background:#090d13;">
   <div class="modal" style="text-align:center;max-width:480px;">
     <h2 style="font-size:32px;">💦 HydroBlast 2D</h2>
-    <p class="sub">Commercial pressure-washing sim. Clean every stage, collect the contract payout, and upgrade your rig.<br>Mouse or touch: hold to spray. Keys 1-5 or scroll to change nozzles.</p>
+    <p class="sub">Commercial pressure-washing sim. Clean every stage, collect the contract payout, and upgrade your rig.<br>Mouse or touch: hold to spray. Number keys or scroll to change nozzles. Esc pauses.</p>
     <div style="display:flex;flex-direction:column;gap:12px;">
       <button class="primary" id="btn-continue" style="display:none;padding:14px;font-size:16px;" onclick="startGame(true)">▶ Continue</button>
       <button class="primary" id="btn-new" style="padding:14px;font-size:16px;" onclick="newGameClick(this)">🆕 New Game</button>
@@ -422,6 +453,7 @@
     <button onclick="openModal('shop-modal')">🔧 Rig Shop</button>
     <button id="audio-btn" onclick="toggleAudio()">🔊 Audio</button>
     <button id="music-btn" onclick="toggleMusic()" title="Toggle the lo-fi background music">🎵 Music</button>
+    <button id="pause-btn" onclick="openPause()" title="Pause (Esc)" aria-label="Pause">⏸</button>
   </div>
 </div>
 
@@ -462,6 +494,11 @@
     <h2 id="res-title">Stage Complete</h2>
     <p class="sub" id="res-sub" style="margin-bottom:12px;"></p>
     <div id="res-stars" class="stars"></div>
+    <div class="compare" id="res-compare">
+      <canvas id="res-compare-cv"></canvas>
+      <span class="cmp-tag before">BEFORE</span><span class="cmp-tag after">AFTER</span>
+      <div class="cmp-bar" id="res-compare-bar"></div>
+    </div>
     <div id="res-rows" class="res-rows"></div>
     <div class="res-total"><span>Total payout</span><strong id="res-total">$0</strong></div>
     <div class="res-clean" id="res-clean"></div>
@@ -503,6 +540,18 @@
 </div>
 
 <!-- Upgrades Shop Modal -->
+<div class="modal-backdrop" id="pause-modal">
+  <div class="modal" style="text-align:center;max-width:420px;">
+    <h2>⏸ Paused</h2>
+    <p class="sub" id="pause-sub">The clock, the weather and the dirt are on hold.</p>
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <button class="primary" id="pause-resume" style="padding:12px;font-size:15px;" onclick="closeModals()">▶ Resume</button>
+      <button id="pause-restart" style="padding:12px;font-size:15px;" onclick="restartStageClick(this)">↺ Restart this stage</button>
+      <button id="pause-menu" style="padding:12px;font-size:15px;" onclick="goMainMenu()">🏠 Main menu (progress is saved)</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="shop-modal">
   <div class="modal">
     <h2>🔧 Trailer Rig & Wand Upgrades</h2>
@@ -638,7 +687,68 @@ class SoundEngine {
     const wet = c.createGain(); wet.gain.value = 0.4;
     this.echo.connect(fb); fb.connect(this.echo); this.echo.connect(wet); wet.connect(this.musicFilter);
 
+    // SFX bus: the pressure-washer engine and the gritty crunch of dirt actually coming off
+    this.sfxBus = c.createGain();
+    this.sfxBus.gain.value = 0;
+    this.sfxBus.connect(this.master);
+
+    // Engine: a low two-oscillator drone through a low-pass; it bogs down slightly under load
+    this.motorLP = filt('lowpass', 260, 0.9);
+    this.motorGain = c.createGain(); this.motorGain.gain.value = 0;
+    this.motorA = c.createOscillator(); this.motorA.type = 'sawtooth'; this.motorA.frequency.value = 46;
+    this.motorB = c.createOscillator(); this.motorB.type = 'square'; this.motorB.frequency.value = 92.5;
+    const mbG = c.createGain(); mbG.gain.value = 0.35;
+    this.motorA.connect(this.motorLP); this.motorB.connect(mbG); mbG.connect(this.motorLP);
+    this.motorLP.connect(this.motorGain); this.motorGain.connect(this.sfxBus);
+    lfo(7.5, 1.2, this.motorA.frequency); // piston chug
+    this.motorA.start(); this.motorB.start();
+
+    // Grit: sparse crackle (random clicks that decay), only audible while grime is being stripped
+    const crk = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate), cd = crk.getChannelData(0);
+    for (let i = 0, env = 0, sgn = 1; i < cd.length; i++) {
+      if (Math.random() < 0.0016) { env = 0.5 + Math.random() * 0.5; sgn = -sgn; }
+      env *= 0.985; cd[i] = (Math.random() * 2 - 1) * env * 0.7 + sgn * env * 0.3;
+    }
+    const grit = loop(crk);
+    this.gritFilter = filt('bandpass', 900, 0.9);
+    this.gritGain = c.createGain(); this.gritGain.gain.value = 0;
+    grit.connect(this.gritFilter); this.gritFilter.connect(this.gritGain); this.gritGain.connect(this.sfxBus);
+    grit.start();
+
     this.applyMix(); this.applyWeather(); this.syncMusic();
+  }
+
+  // Engine: idles quietly during play, louder and a little lower under spray load
+  setMotor(on, spraying, psiLevel) {
+    if (!this.ctx || !this.motorGain) return;
+    const now = this.ctx.currentTime, up = 1 + (psiLevel - 1) * 0.06; // a bigger pump revs higher
+    const g = !on ? 0 : spraying ? 0.06 : 0.022;
+    this.motorGain.gain.setTargetAtTime(g, now, spraying ? 0.08 : 0.35);
+    const f = 46 * up * (spraying ? 0.9 : 1);
+    this.motorA.frequency.setTargetAtTime(f, now, 0.25);
+    this.motorB.frequency.setTargetAtTime(f * 2.01, now, 0.25);
+  }
+  // Grit follows how much grime came off this frame (0 when the spray is stalled)
+  setGrit(amount, mat) {
+    if (!this.ctx || !this.gritGain) return;
+    const now = this.ctx.currentTime;
+    this.gritGain.gain.setTargetAtTime(Math.min(0.2, Math.sqrt(Math.max(0, amount)) * 0.2), now, 0.05);
+    const s = SURFACE_SOUND[mat] || SURFACE_SOUND[0];
+    this.gritFilter.frequency.setTargetAtTime(Math.max(500, Math.min(2200, s.f * 3.2)), now, 0.1);
+  }
+  // Progress cue at 25/50/75/90%: a soft two-note bell that climbs with each step
+  playProgress(step) {
+    if (!this.enabled || !this.ctx) return;
+    const c = this.ctx, now = c.currentTime, base = [523.25, 587.33, 659.25, 783.99][step] || 523.25;
+    [[base, 0], [base * 1.5, 0.09]].forEach(([f, d]) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now + d);
+      g.gain.linearRampToValueAtTime(0.09, now + d + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.7);
+      o.connect(g); g.connect(this.sfxBus || c.destination);
+      o.start(now + d); o.stop(now + d + 0.75);
+    });
   }
 
   // Audio = master mute for everything; Music = music only. Fades keep toggles click-free.
@@ -646,6 +756,7 @@ class SoundEngine {
     if (!this.ctx || !this.ambBus) return;
     const now = this.ctx.currentTime;
     this.ambBus.gain.setTargetAtTime(this.enabled ? 1 : 0, now, 0.1);
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.enabled ? 1 : 0, now, 0.05);
     this.musicBus.gain.setTargetAtTime(this.enabled && this.musicOn ? 0.8 : 0, now, 0.2);
   }
 
@@ -832,7 +943,7 @@ class SoundEngine {
       o.start(now + d); o.stop(now + d + 0.95);
     });
   }
-  playDamage() {
+  playDamage(mat) {
     if (!this.enabled) return;
     if (!this.ctx) this.init();
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -846,13 +957,20 @@ class SoundEngine {
     og.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     osc.connect(og); og.connect(c.destination);
     osc.start(now); osc.stop(now + 0.31);
-    // glassy crunch
-    const len = Math.floor(c.sampleRate * 0.16);
+    // crunch voiced by the surface: glassy for glass/trim/paint, a grainy hiss for joint sand, a dull splintering for teak
+    const sand = mat === SAND_ID, wood = mat === WOOD_ID;
+    const len = Math.floor(c.sampleRate * (sand ? 0.34 : 0.16));
     const buf = c.createBuffer(1, len, c.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    for (let i = 0; i < len; i++) {
+      const grain = sand ? (Math.random() < 0.18 ? 1 : 0.25) : 1; // sparse grains pattering out of the joint
+      d[i] = (Math.random() * 2 - 1) * grain * Math.pow(1 - i / len, sand ? 1.2 : 2);
+    }
     const src = c.createBufferSource(); src.buffer = buf;
-    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2500;
+    const hp = c.createBiquadFilter();
+    if (sand) { hp.type = 'bandpass'; hp.frequency.value = 1400; hp.Q.value = 0.7; }
+    else if (wood) { hp.type = 'bandpass'; hp.frequency.value = 700; hp.Q.value = 1.2; }
+    else { hp.type = 'highpass'; hp.frequency.value = 2500; }
     const ng = c.createGain(); ng.gain.value = 0.35;
     src.connect(hp); hp.connect(ng); ng.connect(c.destination);
     src.start(now);
@@ -888,6 +1006,7 @@ function saveGame(over = {}) {
       projectIdx: over.projectIdx ?? state.projectIdx,
       stageIdx: over.stageIdx ?? state.stageIdx,
       upgrades: UPGRADES.map(u => u.level),
+      equipment: EQUIPMENT.map(e => !!e.owned),
       completed: PROJECTS.map(p => p.stages.map(st => !!st.completed)),
       stars: PROJECTS.map(p => p.stages.map(st => st.stars || 0)),
       bonus: PROJECTS.map(p => !!p.bonusPaid),
@@ -929,6 +1048,7 @@ function applySave(d) {
   (d.upgrades || []).forEach((lv, i) => { if (UPGRADES[i]) UPGRADES[i].level = Math.max(1, Math.min(UPGRADES[i].max, lv | 0)); });
   (d.completed || []).forEach((row, pi) => (row || []).forEach((c, si) => { if (PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].completed = !!c; }));
   (d.bonus || []).forEach((b, pi) => { if (PROJECTS[pi]) PROJECTS[pi].bonusPaid = !!b; });
+  EQUIPMENT.forEach((e, i) => { e.owned = !!(Array.isArray(d.equipment) && d.equipment[i]); });
   (d.last || []).forEach((row, pi) => (row || []).forEach((l, si) => { if (l && PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].last = l; }));
   (d.stars || []).forEach((row, pi) => (row || []).forEach((n, si) => { if (PROJECTS[pi] && PROJECTS[pi].stages[si]) PROJECTS[pi].stages[si].stars = Math.max(0, Math.min(3, n | 0)); }));
 }
@@ -943,8 +1063,18 @@ function newGameClick(btn) {
   startGame(false);
 }
 
+// A fresh career: everything a save would restore goes back to its starting value
+function resetProgress() {
+  state.cash = 350;
+  state.projectIdx = 0; state.stageIdx = 0; state.nozzleIdx = 1;
+  UPGRADES.forEach(u => { u.level = 1; });
+  EQUIPMENT.forEach(e => { e.owned = false; });
+  PROJECTS.forEach(p => { p.bonusPaid = false; p.stages.forEach(st => { st.completed = false; st.stars = 0; st.last = null; }); });
+}
+
 function startGame(resume) {
   document.getElementById('start-menu').classList.remove('open');
+  newGameArmed = false;
   sound.unlock();
   if (resume) {
     applySave(readSave());
@@ -953,6 +1083,9 @@ function startGame(resume) {
     finishCutscene();
     if (!open) openModal('jobs-modal');
   } else {
+    resetProgress();
+    buildNozzleDock();
+    updateHUD();
     state.hornPlayed = false;
     saveGame(); // overwrite the old save now, so Continue works even before stage 1 is cleared
     state.mode = 'cutscene';
@@ -991,7 +1124,8 @@ const NOZZLES = [
   { id: '15deg', name: '15° Yellow',     color: '#eab308', radius: 26, power: 0.74, rate: 1.0, impact: 0.55, freq: 1650, q: 1.0, desc: 'Heavy stripping for brick, stone & concrete. Can chip glass & trim at the centre of the stream.' },
   { id: '25deg', name: '25° Green',      color: '#22c55e', radius: 42, power: 0.58, rate: 1.0, impact: 0.25, freq: 1200, q: 0.8, desc: 'All-purpose wash. Cuts soft grime; stalls on hard crust. Safe unless the pump is maxed.' },
   { id: '40deg', name: '40° White',      color: '#f8fafc', radius: 62, power: 0.45, rate: 1.0, impact: 0.1,  freq: 850,  q: 0.6, desc: 'Wide, safe rinse for glass & trim. Stalls on baked crust unless pre-soaked with foam.' },
-  { id: 'soap',  name: 'Soft-Wash Foam', color: '#38bdf8', radius: 76, power: 0.05, rate: 1.0, impact: 0,    freq: 620,  q: 0.5, desc: 'Pre-soak: softens baked-on crust and boosts the next rinse. Harmless to glass.', isSoap: true }
+  { id: 'soap',  name: 'Soft-Wash Foam', color: '#38bdf8', radius: 76, power: 0.05, rate: 1.0, impact: 0,    freq: 620,  q: 0.5, desc: 'Pre-soak: softens baked-on crust and boosts the next rinse. Harmless to glass.', isSoap: true },
+  { id: 'surface', name: 'Surface Cleaner', color: '#a78bfa', radius: 56, power: 0.58, rate: 0.75, impact: 0, freq: 380, q: 0.7, surface: true, desc: 'Rotary surface cleaner: a spinning bar under a hood cleans an even, streak-free swath on flat ground. Fast on loose grime; crust still needs foam. Flat ground only.' }
 ];
 
 const WEATHER_STATES = [
@@ -1135,6 +1269,75 @@ const PROJECTS = [
         completed: false
       }
     ]
+  },
+  {
+    id: 'marina',
+    name: 'Harbor Point Marina',
+    client: 'Harbor Point Yacht Club',
+    difficulty: 'Specialist',
+    totalReward: 2200,
+    stages: [
+      {
+        id: 'hull',
+        name: 'Stage 1: Yacht Hull at the Slip',
+        desc: 'A 40ft cruiser moored in the swell: exhaust soot on the gelcoat, green slime at the waterline and barnacles on the bottom paint. You can only reach below the waterline when the swell drops, and the sea washes your foam off when it rises. The 0° jet etches gelcoat.',
+        reward: 1300,
+        dirtType: 'facade_hull',
+        skyFrac: 0.1,
+        diff: { hardAdd: 0.05, spotMul: 0, spotKind: 1 },
+        classify: hullClassify,
+        setup: setupHull,
+        drawClean: drawHullClean,
+        update: updateSwell,
+        drawOverlay: drawSwell,
+        completed: false
+      },
+      {
+        id: 'dock',
+        name: 'Stage 2: Teak Guest Dock',
+        desc: 'Soft teak boards with green algae in the grain, gull droppings and rust around the cleats. Teak furs under high pressure: stick to the 25°/40° and foam, and sweep along the grain (side to side) for a faster, safer clean.',
+        reward: 900,
+        dirtType: 'walkway_dock',
+        diff: { hardAdd: 0, spotMul: 0, spotKind: 1 },
+        classify: dockClassify,
+        setup: setupDock,
+        drawClean: drawDockClean,
+        completed: false
+      }
+    ]
+  },
+  {
+    id: 'residence',
+    name: '14 Maple Lane Residence',
+    client: 'Private homeowner',
+    difficulty: 'Residential',
+    totalReward: 1900,
+    stages: [
+      {
+        id: 'driveway',
+        name: 'Stage 1: Two-Car Driveway',
+        desc: 'A big concrete driveway: oil stains under both parking spots, tyre marks up from the street, moss in the expansion joints and black mildew along the lawn. Foam the oil first. Acres of flat concrete: a surface cleaner from the Rig Shop makes short, streak-free work of it.',
+        reward: 1000,
+        dirtType: 'walkway_driveway',
+        diff: { hardAdd: 0, spotMul: 0, spotKind: 1 },
+        classify: drivewayClassify,
+        setup: setupDriveway,
+        drawClean: drawDrivewayClean,
+        completed: false
+      },
+      {
+        id: 'patio',
+        name: 'Stage 2: Brick Paver Patio',
+        desc: 'Clay pavers set in sand, with moss and weeds in the joints and barbecue grease round the grill. The 0° and 15° blow the sand out of the joints: use the 25°, foam or the surface cleaner.',
+        reward: 900,
+        dirtType: 'walkway_patio',
+        diff: { hardAdd: 0, spotMul: 0, spotKind: 1 },
+        classify: patioClassify,
+        setup: setupPatio,
+        drawClean: drawPatioClean,
+        completed: false
+      }
+    ]
   }
 ];
 
@@ -1142,6 +1345,10 @@ const UPGRADES = [
   { id: 'psi',    name: '4200 PSI Hot-Water Skid Pump', desc: '+25% water cutting pressure and hardness penetration per level', level: 1, max: 5, baseCost: 250 },
   { id: 'lance',  name: '28ft Telescopic Carbon Extension Wand', desc: '+20% spray radius & upper-story reach', level: 1, max: 5, baseCost: 280 },
   { id: 'soap',   name: 'Downstream Chem Injector Rig', desc: 'Soft-wash foam dissolves grime 2.5x faster', level: 1, max: 4, baseCost: 220 }
+];
+// One-off attachments bought in the Rig Shop. nozzle = the NOZZLES slot it unlocks.
+const EQUIPMENT = [
+  { id: 'surface', name: '20" Rotary Surface Cleaner', desc: 'A hooded spinning spray bar for walkways, decks and docks. Cleans an even swath with no streaks, much faster than a fan tip on loose grime. Flat ground only; foam crust first.', cost: 650, owned: false, nozzle: 5 }
 ];
 
 // ================= STATE =================
@@ -1186,8 +1393,10 @@ function pickDPR(w, h) {
 // Frame-rate guard: if frames stay slow (under ~28 fps for 3 s straight) while rendering above
 // 1x, step the resolution down (2 -> 1.5 -> 1) in place, keeping the stage and its progress.
 const perfGuard = { acc: 0, n: 0, slowSecs: 0 };
+let lowFx = false; // set when even 1x resolution is too slow: optional effects (damp layer) are skipped
 function guardFrameRate(rawMs) {
-  if (DPR <= 1 || rawMs > 250 || document.hidden) return; // ignore tab switches and stalls
+  if (rawMs > 250 || document.hidden) return; // ignore tab switches and stalls
+  if (DPR <= 1 && lowFx) return;               // nothing left to scale back
   perfGuard.acc += rawMs; perfGuard.n++;
   if (perfGuard.acc < 1000) return;
   const avg = perfGuard.acc / perfGuard.n;
@@ -1195,6 +1404,7 @@ function guardFrameRate(rawMs) {
   perfGuard.slowSecs = avg > 36 ? perfGuard.slowSecs + 1 : 0;
   if (perfGuard.slowSecs < 3) return;
   perfGuard.slowSecs = 0;
+  if (DPR <= 1) { lowFx = true; return; } // already at 1x: drop optional effects instead
   dprLimit = DPR > 1.5 ? 1.5 : 1;
   applyDPR(pickDPR(VW, VH));
 }
@@ -1249,12 +1459,16 @@ const MATERIALS = {
   PAINT: { id: 4, name: 'painted aluminium',    roughness: 0.35, adhesion: 0.55, hardMul: 0.85, streakCap: 0.40 },
   TILE:  { id: 5, name: 'glazed pool tile',     roughness: 0.30, adhesion: 0.45, hardMul: 0.85, streakCap: 0.40 },
   TRAVERTINE: { id: 6, name: 'travertine deck', roughness: 0.85, adhesion: 1.1,  hardMul: 1.15, streakCap: 0.30 },
-  STUCCO: { id: 7, name: 'stucco',              roughness: 0.90, adhesion: 1.05, hardMul: 1.05, streakCap: 0.30 }
+  STUCCO: { id: 7, name: 'stucco',              roughness: 0.90, adhesion: 1.05, hardMul: 1.05, streakCap: 0.30 },
+  GELCOAT: { id: 8, name: 'marine gelcoat',     roughness: 0.20, adhesion: 0.5,  hardMul: 0.8,  streakCap: 0.40 },
+  WOOD:    { id: 9, name: 'teak decking',       roughness: 0.75, adhesion: 1.2,  hardMul: 0.75, streakCap: 0.30 },
+  SAND:    { id: 10, name: 'paver joint sand',  roughness: 0.95, adhesion: 1.25, hardMul: 0.9,  streakCap: 0.30 }
 };
-const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO];
+const WOOD_ID = 9, SAND_ID = 10;
+const MATERIAL_LIST = [MATERIALS.STONE, MATERIALS.GLASS, MATERIALS.TRIM, MATERIALS.AIR, MATERIALS.PAINT, MATERIALS.TILE, MATERIALS.TRAVERTINE, MATERIALS.STUCCO, MATERIALS.GELCOAT, MATERIALS.WOOD, MATERIALS.SAND];
 const AIR_ID = MATERIALS.AIR.id;
-const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0];   // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet
-const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0]; // grime cutting-threshold multiplier by material id
+const FRAGILE = [0, 0.45, 0.55, 0, 0.8, 0, 0, 0, 0.62, 0.5, 0.42]; // chip threshold by material id (0 = cannot be damaged); paint only scuffs under the 0deg jet; gelcoat etches under the 0deg (and a souped-up 15deg)
+const MATERIAL_CUT = [1.0, 0.75, 0.85, 1.0, 0.9, 0.85, 1.05, 1.0, 0.85, 0.8, 0.9]; // grime cutting-threshold multiplier by material id
 
 // Respect the OS "reduce motion" setting for screen shake
 const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1268,17 +1482,20 @@ const SURFACE_SOUND = [
   { f: 1300, q: 3,   g: 5, fm: 1.1,  gm: 0.95 },   // 4 painted aluminium
   { f: 2600, q: 4,   g: 6, fm: 1.15, gm: 0.95 },   // 5 glazed tile
   { f: 220,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 6 travertine
-  { f: 260,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  }    // 7 stucco
+  { f: 260,  q: 0.9, g: 3, fm: 1.0,  gm: 1.0  },   // 7 stucco
+  { f: 1700, q: 2.5, g: 6, fm: 1.12, gm: 0.95 },  // 8 gelcoat: hollow fibreglass drum
+  { f: 420,  q: 1.4, g: 4, fm: 0.9,  gm: 0.95 },   // 9 teak: soft woody thud
+  { f: 150,  q: 0.8, g: 4, fm: 0.92, gm: 1.0  }    // 10 joint sand: dull, gritty hiss
 ];
 
 // Stubborn grime kinds (stored per cell in grid.stubborn): extra cutting threshold, hardness floor, look
-// 1 gum/tar  2 graffiti  3 moss  4 engine oil  5 tire rubber  6 sunscreen  7 pool algae  8 calcium scale
-const KIND_THR   = [0, 0.20, 0.20, 0.05, 0.30, 0.25, 0.10, 0.05, 0.25];
-const KIND_FLOOR = [0, 0.55, 0.50, 0.35, 0.60, 0.60, 0.30, 0.20, 0.60];
-const KIND_ALPHA = [0, 0.97, 0.97, 0.92, 0.95, 0.97, 0.82, 0.80, 0.92];
-const KIND_RGB = [null, [14, 11, 9], [0, 0, 0], [30, 66, 26], [22, 18, 36], [10, 10, 12], [214, 196, 150], [46, 112, 62], [232, 228, 212]];
+// 1 gum/tar  2 graffiti  3 moss  4 engine oil  5 tire rubber  6 sunscreen  7 pool algae  8 calcium scale  9 barnacles  10 gull droppings
+const KIND_THR   = [0, 0.20, 0.20, 0.05, 0.30, 0.25, 0.10, 0.05, 0.25, 0.33, 0.12];
+const KIND_FLOOR = [0, 0.55, 0.50, 0.35, 0.60, 0.60, 0.30, 0.20, 0.60, 0.62, 0.25];
+const KIND_ALPHA = [0, 0.97, 0.97, 0.92, 0.95, 0.97, 0.82, 0.80, 0.92, 0.97, 0.95];
+const KIND_RGB = [null, [14, 11, 9], [0, 0, 0], [30, 66, 26], [22, 18, 36], [10, 10, 12], [214, 196, 150], [46, 112, 62], [232, 228, 212], [176, 168, 150], [238, 236, 226]];
 const GRAFFITI_PAL = [[239, 68, 68], [250, 204, 21], [56, 189, 248], [217, 70, 239], [34, 197, 94], [249, 115, 22]];
-const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300 }; // seconds @1280x720
+const STAGE_PAR = { walkway: 140, facade_lower: 85, facade_upper: 70, promenade: 140, clocktower: 70, bus: 140, fuelbay: 260, pooldeck: 180, courtyard: 300, hull: 280, dock: 230, driveway: 210, patio: 250 }; // seconds @1280x720
   // sky cells never hold grime, water or foam and don't count for completion
 
 // Infer the material from the clean artwork colour so physics follows the picture.
@@ -1297,9 +1514,13 @@ class FluidGrimeGrid {
     this.gh = Math.ceil(h / GRID_SCALE);
     this.size = this.gw * this.gh;
     this.isVertical = isVertical;
+    // Jobs on bigger screens take proportionally longer (par scales with area), so regrowth is slowed by the
+    // same factor: the dirt comes back the same number of times per job whatever the window size
+    this.regrowScale = 1 / Math.max(1, (w * h) / (1280 * 720));
 
     this.grime = new Float32Array(this.size);     // 0.0 (Clean) to 1.0 (Heavy Grime)
     this.hardness = new Float32Array(this.size);  // 0.0 (Soft) to 1.0 (Baked Hard)
+    this.hard0 = new Float32Array(this.size);     // hardness when the stage started (to show softening)
     this.moisture = new Float32Array(this.size);  // 0.0 (Dry) to 1.0 (Saturated)
     this.water = new Float32Array(this.size);     // Water depth / volume
     this.sediment = new Float32Array(this.size);  // Suspended dirt in water
@@ -1328,6 +1549,7 @@ class FluidGrimeGrid {
     };
     this.dirtRT = mk();
     this.soapRT = mk();
+    this.wetRT = mk(); // damp surface darkening, drawn smoothed so drying fronts have soft edges
     this.scanRT = mk();
     this.dmgRT = mk();
 
@@ -1378,6 +1600,7 @@ class FluidGrimeGrid {
 
     this.initialGrime = 0;
     for (let i = 0; i < this.size; i++) this.initialGrime += this.grime[i];
+    this.hard0.set(this.hardness);
   }
 
   // What is under the cursor? (drives the spray sound)
@@ -1392,6 +1615,17 @@ class FluidGrimeGrid {
     let t = 0;
     for (let i = 0; i < this.size; i++) t += this.grime[i];
     this.initialGrime = t;
+  }
+
+  // A cell has just come clean: whatever lands on it later (rinse streaks, regrowth) is fresh,
+  // loose dirt, not the gum / oil / baked crust that was stripped off. Without this a light
+  // streak on a cleaned oil or moss cell came back with the old kind's hardness and threshold,
+  // and long jobs on big flat stages stalled just short of 98%.
+  markClean(i) {
+    this.cooldown[i] = CLEAN_GRACE;
+    this.stubborn[i] = 0;
+    this.hardness[i] = Math.min(this.hardness[i], 0.35);
+    this.hard0[i] = this.hardness[i];
   }
 
   // Paint one cell with a stubborn kind (never on open sky or windows)
@@ -1439,8 +1673,10 @@ class FluidGrimeGrid {
       } else {
         // Organic algae clings to rough, porous stone; smooth glass resists it
         const algaeGrowth = 0.018 * (humidity * humidity) * (1 - this.sun[i]) * this.moisture[i] * this.adhesion[i];
-        const dustGrowth = 0.009 * (1 - humidity) * this.roughness[i];
-        this.grime[i] = Math.min(1, this.grime[i] + (algaeGrowth + dustGrowth) * GROWTH_SCALE * (1 - this.grime[i]) * dt);
+        // Dust only thickens dirt that's already there: a washed cell doesn't visibly re-soil within a job
+        // (otherwise bigger screens, which take longer, would also get dirtier again: unfair on 4K)
+        const dustGrowth = this.grime[i] > 0.05 ? 0.009 * (1 - humidity) * this.roughness[i] : 0;
+        this.grime[i] = Math.min(1, this.grime[i] + (algaeGrowth + dustGrowth) * GROWTH_SCALE * this.regrowScale * (1 - this.grime[i]) * dt);
       }
 
       // Surfactant foam slowly dissolves grime (faster with the chem injector), then fades / rains off
@@ -1448,17 +1684,27 @@ class FluidGrimeGrid {
         if (this.grime[i] > 0) {
           const d = Math.min(this.grime[i], 0.02 * soapLevel * this.foam[i] * (1 - this.hardness[i] * 0.5) * dt);
           this.grime[i] -= d;
-          if (this.grime[i] < 0.05) this.cooldown[i] = CLEAN_GRACE;
+          if (this.grime[i] < 0.05) this.markClean(i);
         }
         this.foam[i] = Math.max(0, this.foam[i] - (0.01 + rainRate * 0.08) * dt);
       }
 
       // Baking vs Softening
       if (this.moisture[i] < 0.2 && temp > 25) {
-        this.hardness[i] = Math.min(1, this.hardness[i] + 0.005 * dt); // slow baking in dry heat
+        // slow baking in dry heat, bounded so a long job (e.g. on a big screen) doesn't turn into concrete
+        this.hardness[i] = Math.min(1, this.hard0[i] + 0.2, this.hardness[i] + 0.005 * dt);
       } else if (this.moisture[i] > 0.6) {
         // Plain water / rain only softens crust slowly; foam is the real pre-soak
         this.hardness[i] = Math.max(KIND_FLOOR[this.stubborn[i]], this.hardness[i] - 0.02 * dt);
+      }
+    }
+
+    // Below a waterline (the marina swell) the sea carries runoff away, washes foam off and keeps it soaked
+    if (this.waterY !== undefined) {
+      const r0 = Math.max(0, Math.ceil(this.waterY / GRID_SCALE)), wash = Math.exp(-2.5 * dt);
+      for (let i = r0 * this.gw; i < this.size; i++) {
+        this.water[i] = 0; this.sediment[i] = 0; this.foam[i] *= wash;
+        if (this.material[i] !== AIR_ID) this.moisture[i] = 1;
       }
     }
 
@@ -1476,7 +1722,7 @@ class FluidGrimeGrid {
         const wDepth = this.water[i];
 
         if (wDepth <= 0.005) {
-          this.moisture[i] = Math.max(0, this.moisture[i] - evapRate * dt);
+          this.moisture[i] = Math.max(0, this.moisture[i] - evapRate * (0.55 + 0.9 * this.sun[i]) * dt);
           continue;
         }
 
@@ -1517,7 +1763,9 @@ class FluidGrimeGrid {
 
   applySpray(screenX, screenY, sprayRadius, nozzlePower, isSoapOverride, opts = {}) {
     const impact = opts.impact || 0;   // damage potency of the nozzle
-    const rate = opts.rate || 1;       // cutting-speed multiplier
+    const rate0 = opts.rate || 1;      // cutting-speed multiplier
+    const grain = opts.grain === undefined ? 0.5 : opts.grain; // 1 = sweeping along the (horizontal) wood grain, 0 = across it
+    const flat = !!opts.flat; // rotary surface cleaner: even coverage under the hood, little run-off
     const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
     const psiBonus = 1 + (UPGRADES[0].level - 1) * 0.25;
     const soapLevel = UPGRADES[2].level;
@@ -1532,7 +1780,7 @@ class FluidGrimeGrid {
     this.splat = { n: 0, r: 0, g: 0, b: 0 }; // dirt stripped this call, colour-weighted, for splatter particles
     // Stall stats for the coach hint: dirty cells under the spray, how many this nozzle can't cut,
     // the cut threshold they need, whether they're foamed, and the most fragile surface among them
-    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0 };
+    const st = this.stall = { cut: 0, dirty: 0, stalled: 0, thrSum: 0, foamed: 0, minFrag: 9, fragile: 0, soakSum: 0, soakN: 0, under: 0 };
 
     for (let gy = startY; gy <= endY; gy++) {
       for (let gx = startX; gx <= endX; gx++) {
@@ -1540,23 +1788,30 @@ class FluidGrimeGrid {
         if (this.material[i] === AIR_ID) continue; // spray passes through open sky
         const cx = gx * GRID_SCALE + GRID_SCALE/2;
         const cy = gy * GRID_SCALE + GRID_SCALE/2;
+        if (this.waterY !== undefined && cy > this.waterY) { // under the sea: the stream can't reach it
+          if (this.grime[i] > 0.05) st.under++;
+          continue;
+        }
         const dist = Math.hypot(screenX - cx, screenY - cy);
 
         if (dist < effectiveRadius) {
-          const falloff = 1 - (dist / effectiveRadius);
-          this.water[i] += falloff * 0.45;
+          const falloff = flat ? 1 : 1 - (dist / effectiveRadius);
+          const onWood = this.material[i] === WOOD_ID;
+          const rate = onWood ? rate0 * (0.6 + 0.8 * grain) : rate0; // with the grain lifts dirt out of the pores
+          this.water[i] += falloff * (flat ? 0.12 : 0.45);
           this.moisture[i] = 1.0;
 
           // Delicate surfaces: glass and painted trim chip under a high-impact stream
           if (impact > 0) {
-            const frag = FRAGILE[this.material[i]];
+            const frag = FRAGILE[this.material[i]] * (onWood ? 0.85 + 0.3 * grain : 1); // across the grain raises fibres sooner
             if (frag && impact * psiBonus * falloff > frag) {
               const before = this.damage[i];
               this.damage[i] = Math.min(1, before + 0.34);
               this.damageDirty = true;
               if (before < 0.5 && this.damage[i] >= 0.5) {
                 chips++;
-                if (chips % 6 === 1 && this.cracks.length < 80) this.cracks.push({ x: cx, y: cy, s: Math.random() * 1000 });
+                this.chipMat = this.material[i];
+                if (chips % 6 === 1 && this.cracks.length < 80 && this.material[i] !== SAND_ID) this.cracks.push({ x: cx, y: cy, s: Math.random() * 1000 });
               }
             }
           }
@@ -1581,6 +1836,16 @@ class FluidGrimeGrid {
                 if (this.foam[i] > 0.5) st.foamed++;
                 const frag = FRAGILE[this.material[i]];
                 if (frag) { st.fragile++; st.minFrag = Math.min(st.minFrag, frag); }
+                // Soak progress: the hardness at which this nozzle starts cutting, vs how far the
+                // cell has softened from its starting hardness. Cells water can never soften enough
+                // (gum under a wide fan) are left out, so the ring only promises what soaking delivers.
+                const kd = this.stubborn[i];
+                const hCut = ((effectivePSI - 0.01 / rate - KIND_THR[kd]) / MATERIAL_CUT[this.material[i]] - 0.25) / 0.55;
+                if (hCut > KIND_FLOOR[kd]) {
+                  const h0 = Math.max(this.hard0[i], this.hardness[i]);
+                  st.soakSum += h0 > hCut ? Math.max(0, Math.min(1, (h0 - this.hardness[i]) / (h0 - hCut))) : 1;
+                  st.soakN++;
+                }
               }
             }
 
@@ -1594,7 +1859,7 @@ class FluidGrimeGrid {
                 this.splat.n += detached; this.splat.r += col[0] * detached; this.splat.g += col[1] * detached; this.splat.b += col[2] * detached;
               }
               this.grime[i] -= detached;
-              if (this.grime[i] < 0.05) this.cooldown[i] = CLEAN_GRACE;
+              if (this.grime[i] < 0.05) this.markClean(i);
               this.sediment[i] += detached * (this.stubborn[i] ? 0.3 : 0.9); // dissolved oil / paint doesn't redeposit as mud
             }
             this.foam[i] = Math.max(0, this.foam[i] - falloff * 0.09); // clear-water rinse strips foam
@@ -1606,11 +1871,12 @@ class FluidGrimeGrid {
   }
 
   // Would this nozzle chip the surface under the cursor right now?
-  riskAt(x, y, impact) {
+  riskAt(x, y, impact, grain = 0.5) {
     if (impact <= 0) return false;
     const gx = Math.max(0, Math.min(this.gw - 1, Math.floor(x / GRID_SCALE)));
     const gy = Math.max(0, Math.min(this.gh - 1, Math.floor(y / GRID_SCALE)));
-    const frag = FRAGILE[this.material[gy * this.gw + gx]];
+    const m = this.material[gy * this.gw + gx];
+    const frag = FRAGILE[m] * (m === WOOD_ID ? 0.85 + 0.3 * grain : 1);
     return !!frag && impact * (1 + (UPGRADES[0].level - 1) * 0.25) > frag;
   }
 
@@ -1624,6 +1890,7 @@ class FluidGrimeGrid {
         const i = gy * this.gw + gx;
         const dm = this.damage[i];
         if (dm <= 0.05) continue;
+        if (dm >= 0.5 && this.material[i] === SAND_ID) { px[i] = packRGBA(28, 22, 16, 0.85); continue; } // sand blasted out: an empty, dark joint
         if (dm >= 0.5) {
           const h = (((gx * 2654435761) ^ (gy * 40503)) >>> 0) % 7;
           px[i] = h < 3 ? packRGBA(241, 245, 249, 0.9) : h < 5 ? packRGBA(15, 23, 42, 0.75) : packRGBA(148, 163, 184, 0.65);
@@ -1694,9 +1961,12 @@ class FluidGrimeGrid {
 
   renderToCanvases() {
     const gw = this.gw, gh = this.gh;
-    const d = this.dirtRT.px, sp = this.soapRT.px;
+    const d = this.dirtRT.px, sp = this.soapRT.px, wp = this.wetRT.px;
     d.fill(0);
     sp.fill(0);
+    wp.fill(0);
+    const glassId = MATERIALS.GLASS.id;
+    let wx0 = gw, wx1 = -1, wy0 = gh, wy1 = -1; // bounding box of damp cells, so only that part is drawn
 
     for (let gy = 0; gy < gh; gy++) {
       for (let gx = 0; gx < gw; gx++) {
@@ -1707,12 +1977,49 @@ class FluidGrimeGrid {
         if (gr > 0.05) {
           const green = this.moisture[i] > 0.5 && (((gx * 73856093) ^ (gy * 19349663)) >>> 0) % 10 > 3;
           const kd = this.stubborn[i];
-          if (kd) {
+          // Softening (0..1): how much of its starting hardness the crust has lost to water or foam,
+          // so the first pass visibly does something even before the stream can cut it
+          const h0 = this.hard0[i], soft = h0 > 0.05 ? Math.min(1, Math.max(0, (h0 - this.hardness[i]) / Math.max(0.12, (h0 - KIND_FLOOR[kd]) * 0.5))) : 0;
+          if (kd === 10) { // gull droppings: chalky white with grey-green centres
+            const hh = (((gx * 2654435761) ^ (gy * 2246822519)) >>> 0) % 7;
+            const col = hh < 2 ? [120, 128, 104] : [238, 236, 226];
+            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
+          } else if (kd === 9) { // barnacle shells: pale crowns with dark openings
+            const hh = (((gx * 2246822519) ^ (gy * 3266489917)) >>> 0) % 9;
+            const col = hh < 2 ? [58, 52, 44] : hh < 6 ? [184, 176, 158] : [214, 208, 192];
+            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
+          } else if (kd === 4) { // engine oil / grease: uneven dark stain, rainbow film where it's wet
+            const hh = ((((gx * 2654435761) ^ (gy * 40503)) >>> 0) % 100) / 100;
+            let r = hh < 0.3 ? 38 : 22, g = hh < 0.3 ? 30 : 18, b = hh < 0.3 ? 26 : 36;
+            const film = this.moisture[i] > 0.5 ? vnoise(gx, gy, 4, 97) : 0;
+            if (film > 0.45) { // a thin film in smooth patches, its colour sweeping in broad bands
+              const hue = (((gx * 0.035 + gy * 0.022 + vnoise(gx, gy, 9, 98) * 0.6) % 1) + 1) % 1 * 6, k = Math.min(1, (film - 0.45) * 3) * 0.4, f = hue % 1;
+              const rb = [[255, f * 255, 0], [(1 - f) * 255, 255, 0], [0, 255, f * 255], [0, (1 - f) * 255, 255], [f * 255, 0, 255], [255, 0, (1 - f) * 255]][Math.floor(hue)];
+              r += (rb[0] - r) * k; g += (rb[1] - g) * k; b += (rb[2] - b) * k;
+            }
+            d[i] = packRGBA(r, g, b, Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft));
+          } else if (kd) {
             const col = kd === 2 ? GRAFFITI_PAL[this.tint[i] % GRAFFITI_PAL.length] : KIND_RGB[kd];
-            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr)); // fades as it is stripped
+            d[i] = packRGBA(col[0], col[1], col[2], Math.min(KIND_ALPHA[kd], 0.2 + gr) * (1 - 0.3 * soft)); // fades as it is stripped
           } else {
-            d[i] = green ? packRGBA(34, 65, 20, gr * 0.85) : packRGBA(55, 45, 32, gr * 0.9);
+            const wet = this.moisture[i] > 0.6 ? 0.8 : 1; // soaked grime reads darker
+            let r = green ? 34 : 55, g = green ? 65 : 45, b = green ? 20 : 32, a = gr * (green ? 0.85 : 0.9);
+            if (soft > 0) {
+              // Softened crust lifts toward a pale silt colour, goes translucent and crazes
+              r += (150 - r) * soft * 0.55; g += (128 - g) * soft * 0.55; b += (96 - b) * soft * 0.55;
+              const craze = ((((gx * 19349663) ^ (gy * 83492791)) >>> 0) % 100) / 100 < soft * 0.35;
+              a *= (1 - 0.4 * soft) * (craze ? 0.55 : 1);
+            }
+            d[i] = packRGBA(r * wet, g * wet, b * wet, a);
           }
+        }
+
+        // Damp surface: darker and a touch cooler while wet, fading back as it dries
+        const mo = this.moisture[i];
+        if (mo > 0.16 && this.material[i] !== AIR_ID) {
+          const wa = Math.min(0.7, (mo - 0.16) * 0.9) * (this.material[i] === glassId ? 0.4 : 1);
+          wp[i] = packRGBA(118, 128, 146, wa); // multiplied over the surface: same hue, darker, slightly cooler
+          if (gx < wx0) wx0 = gx; if (gx > wx1) wx1 = gx; if (gy < wy0) wy0 = gy; if (gy > wy1) wy1 = gy;
         }
 
         // Soap foam, then runoff (blue water -> brown mud) composited over it
@@ -1741,6 +2048,9 @@ class FluidGrimeGrid {
     const W = gw * GRID_SCALE, H = gh * GRID_SCALE;
     this.dirtRT.cx.putImageData(this.dirtRT.img, 0, 0);
     this.soapRT.cx.putImageData(this.soapRT.img, 0, 0);
+    this.wetRT.cx.putImageData(this.wetRT.img, 0, 0);
+    // one blank cell of margin so the smoothed edge fades out instead of being cut off
+    this.wetBox = wx1 < 0 ? null : { x: Math.max(0, wx0 - 1), y: Math.max(0, wy0 - 1), w: Math.min(gw, wx1 + 2) - Math.max(0, wx0 - 1), h: Math.min(gh, wy1 + 2) - Math.max(0, wy0 - 1) };
     dirtCtx.clearRect(0, 0, dirtCanvas.width, dirtCanvas.height);
     soapCtx.clearRect(0, 0, soapCanvas.width, soapCanvas.height);
     dirtCtx.imageSmoothingEnabled = false;
@@ -2265,6 +2575,401 @@ function vnoise(x, y, scale, seed) { // smooth value noise, 0..1
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
 
+// ---------- Contract 5, Stage 1: Yacht hull at the slip (swell exposes the waterline) ----------
+function hullLayout(w, h) {
+  return cached('hull' + w + 'x' + h, () => {
+    const x1 = w * 0.04, x2 = w * 0.96, deck = h * 0.3, rail = h * 0.33;
+    const boot1 = h * 0.585, boot2 = h * 0.62, keel = h * 0.78;
+    const swellMid = h * 0.67, swellAmp = h * 0.16; // waterline sweeps between about 0.52h (high) and 0.82h (low)
+    const ports = [];
+    for (let k = 0; k < 6; k++) ports.push({ x: w * (0.3 + k * 0.075), y: h * 0.43, r: Math.max(7, h * 0.022) });
+    return { x1, x2, deck, rail, boot1, boot2, keel, swellMid, swellAmp, ports, exhaust: { x: w * 0.1, y: h * 0.5 } };
+  });
+}
+// Bottom edge of the hull at x: a flat run with the bow (right) rising and the stern (left) a little
+function hullBottom(L, px) {
+  const u = (px - L.x1) / (L.x2 - L.x1);
+  if (u < 0 || u > 1) return -1;
+  const bow = u > 0.72 ? Math.pow((u - 0.72) / 0.28, 1.8) : 0, stern = u < 0.08 ? (0.08 - u) / 0.08 : 0;
+  return L.keel - (L.keel - L.deck) * (bow * 0.82 + stern * 0.35);
+}
+function hullClassify(px, py, w, h) {
+  const L = hullLayout(w, h);
+  const bot = hullBottom(L, px);
+  if (bot < 0 || py < L.deck || py > bot) return MATERIALS.AIR;       // sky, distant marina and open water
+  for (const p of L.ports) if (Math.hypot(px - p.x, py - p.y) < p.r) return MATERIALS.GLASS;
+  if (py < L.rail) return MATERIALS.TRIM;                              // stainless rub rail
+  if (py < L.boot1) return MATERIALS.GELCOAT;                          // white topsides
+  return MATERIALS.PAINT;                                              // boot stripe and antifouling bottom paint
+}
+function drawHullClean(c, w, h) {
+  const L = hullLayout(w, h);
+  c.save();
+  const sky = c.createLinearGradient(0, 0, 0, L.swellMid);
+  sky.addColorStop(0, '#7dd3fc'); sky.addColorStop(1, '#e0f2fe');
+  c.fillStyle = sky; c.fillRect(0, 0, w, h);
+  // distant marina: masts, a breakwater and a clubhouse
+  c.fillStyle = '#94a3b8'; c.fillRect(0, h * 0.24, w, h * 0.07);
+  c.fillStyle = '#cbd5e1'; c.fillRect(w * 0.62, h * 0.17, w * 0.16, h * 0.08);
+  c.fillStyle = '#475569'; c.fillRect(w * 0.6, h * 0.16, w * 0.2, h * 0.015);
+  c.strokeStyle = 'rgba(71,85,105,0.7)'; c.lineWidth = 2;
+  for (let k = 0; k < 14; k++) { const x = w * (0.03 + k * 0.071) + Math.sin(k * 3.1) * 12; c.beginPath(); c.moveTo(x, h * 0.25); c.lineTo(x, h * (0.06 + (k % 3) * 0.03)); c.stroke(); }
+  // sea
+  const sea = c.createLinearGradient(0, h * 0.28, 0, h);
+  sea.addColorStop(0, '#0e7490'); sea.addColorStop(1, '#083344');
+  c.fillStyle = sea; c.fillRect(0, h * 0.29, w, h);
+  // hull silhouette
+  const path = () => {
+    c.beginPath(); c.moveTo(L.x1, L.deck);
+    c.lineTo(L.x2, L.deck);
+    for (let x = L.x2; x >= L.x1; x -= 4) c.lineTo(x, hullBottom(L, x));
+    c.closePath();
+  };
+  c.save(); path(); c.clip();
+  const top = c.createLinearGradient(0, L.deck, 0, L.boot1);
+  top.addColorStop(0, '#ffffff'); top.addColorStop(0.7, '#f1f5f9'); top.addColorStop(1, '#dbe4ee');
+  c.fillStyle = top; c.fillRect(0, L.deck, w, L.boot1 - L.deck);
+  c.fillStyle = '#1e3a8a'; c.fillRect(0, L.boot1, w, L.boot2 - L.boot1);           // navy boot stripe
+  c.fillStyle = '#9f1239'; c.fillRect(0, L.boot2, w, h);                           // antifouling red
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(0, L.deck + (L.boot1 - L.deck) * 0.12, w, 3); // gloss highlight
+  c.restore();
+  // stainless rub rail and deck edge
+  const rr = c.createLinearGradient(0, L.deck, 0, L.rail);
+  rr.addColorStop(0, '#e2e8f0'); rr.addColorStop(0.5, '#94a3b8'); rr.addColorStop(1, '#f8fafc');
+  c.fillStyle = rr; c.fillRect(L.x1, L.deck, L.x2 - L.x1 - (L.x2 - L.x1) * 0.02, L.rail - L.deck);
+  // portholes
+  for (const p of L.ports) {
+    c.fillStyle = '#cbd5e1'; c.beginPath(); c.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2); c.fill();
+    const g = c.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.3, 1, p.x, p.y, p.r);
+    g.addColorStop(0, '#bae6fd'); g.addColorStop(1, '#0369a1');
+    c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill();
+  }
+  // name on the topsides
+  c.fillStyle = '#1e3a8a'; c.font = `italic 800 ${Math.round(h * 0.05)}px Georgia, serif`;
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  c.fillText('Sea Lark', L.x1 + (L.x2 - L.x1) * 0.06, h * 0.45);
+  // exhaust outlet at the stern
+  c.fillStyle = '#334155'; c.beginPath(); c.ellipse(L.exhaust.x, L.exhaust.y, 10, 6, 0, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+function setupHull(g, w, h) {
+  const L = hullLayout(w, h);
+  for (let y = 0; y < g.gh; y++) {
+    for (let x = 0; x < g.gw; x++) {
+      const i = y * g.gw + x, m = g.material[i];
+      if (m === AIR_ID) continue;
+      const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+      // green slime band at the waterline (moss-like growth that comes back while wet)
+      const band = Math.abs(py - (L.boot1 + h * 0.02)) / (h * 0.045);
+      if (band < 1 && vnoise(x, y, 5, 21) > 0.25 + band * 0.5) g.setKind(i, 7);
+      // barnacles colonise the bottom paint
+      else if (py > L.boot2 + h * 0.015 && vnoise(x, y, 4, 33) > 0.58) g.setKind(i, 9);
+      // topsides: a chalky haze and a scum line rather than caked mud, a little harder toward the waterline
+      if (m === MATERIALS.GELCOAT.id && !g.stubborn[i]) {
+        const f = (py - L.deck) / (L.boot1 - L.deck);
+        g.grime[i] = Math.min(1, 0.28 + 0.22 * vnoise(x, y, 7, 5) + 0.45 * Math.pow(f, 3));
+        g.hardness[i] = Math.min(1, g.hardness[i] + 0.15 * f);
+      }
+    }
+  }
+  // diesel exhaust soot fanning back from the stern outlet
+  for (let k = 0; k < 22; k++) g.placeBlob(L.exhaust.x + Math.random() * w * 0.12, L.exhaust.y - h * 0.05 + Math.random() * h * 0.1, 6 + Math.random() * 12, 4);
+  // rust and grime weeping down from the rub-rail fittings
+  for (let k = 0; k < 9; k++) {
+    const sx = Math.floor(w * (0.14 + k * 0.095) / GRID_SCALE), len = Math.floor((L.boot1 - L.rail) * (0.25 + Math.random() * 0.4) / GRID_SCALE);
+    for (let j = 0; j < len; j++) for (let dx = -1; dx <= 1; dx++) {
+      const i = (Math.floor(L.rail / GRID_SCALE) + 1 + j) * g.gw + sx + dx;
+      if (i >= 0 && i < g.size && g.material[i] === MATERIALS.GELCOAT.id) { g.grime[i] = Math.min(1, 0.95 - j / len * 0.5 - Math.abs(dx) * 0.2); g.hardness[i] = Math.min(1, g.hardness[i] + 0.1); }
+    }
+  }
+  updateSwell(0, g, w, h);
+}
+// The swell: two slow waves add up to a ~11s rise and fall. Below the waterline the spray can't reach,
+// runoff is carried away and foam is washed off.
+function updateSwell(dt, g, w, h) {
+  const L = hullLayout(w, h);
+  state.swellT = (dt === 0 ? 0 : (state.swellT || 0) + dt);
+  const t = state.swellT;
+  const v = 0.88 * Math.sin(t * 2 * Math.PI / 11 - Math.PI / 2) + 0.12 * Math.sin(t * 2 * Math.PI / 4.3 - Math.PI / 2);
+  g.waterY = L.swellMid - L.swellAmp * v; // starts at the low point so the player sees the whole hull first
+}
+function drawSwell(c, w, h) {
+  const g = fluidGrid;
+  if (!g || g.waterY === undefined) return;
+  const wy = g.waterY, t = state.swellT || 0;
+  c.save();
+  const sea = c.createLinearGradient(0, wy, 0, h);
+  sea.addColorStop(0, 'rgba(14,116,144,0.62)'); sea.addColorStop(0.25, 'rgba(8,80,100,0.8)'); sea.addColorStop(1, 'rgba(8,51,68,0.92)');
+  c.fillStyle = sea;
+  c.beginPath(); c.moveTo(0, h);
+  for (let x = 0; x <= w + 12; x += 12) c.lineTo(x, wy + Math.sin(x * 0.02 + t * 2.2) * 4 + Math.sin(x * 0.051 - t * 3.1) * 2);
+  c.lineTo(w, h); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(240,249,255,0.75)'; c.lineWidth = 2;
+  c.beginPath();
+  for (let x = 0; x <= w + 12; x += 12) c.lineTo(x, wy + Math.sin(x * 0.02 + t * 2.2) * 4 + Math.sin(x * 0.051 - t * 3.1) * 2);
+  c.stroke();
+  c.restore();
+}
+
+// ---------- Contract 5, Stage 2: Teak guest dock (top-down; boards run left-right) ----------
+function dockLayout(w, h) {
+  return cached('dock' + w + 'x' + h, () => {
+    const y1 = h * 0.17, y2 = h * 0.86, n = 9, pitch = (y2 - y1) / n, gap = Math.max(5, pitch * 0.09);
+    const boards = []; for (let k = 0; k < n; k++) boards.push(y1 + k * pitch);
+    const cleats = [[w * 0.16, y1 + pitch * 0.5], [w * 0.5, y1 + pitch * 0.5], [w * 0.84, y1 + pitch * 0.5], [w * 0.16, y2 - pitch * 0.5], [w * 0.5, y2 - pitch * 0.5], [w * 0.84, y2 - pitch * 0.5]];
+    const box = [w * 0.66, y1 + pitch * 3.2, w * 0.13, pitch * 2.5];
+    const pilings = [[w * 0.03, y1 - 6], [w * 0.33, y1 - 6], [w * 0.67, y1 - 6], [w * 0.97, y1 - 6], [w * 0.03, y2 + 6], [w * 0.33, y2 + 6], [w * 0.67, y2 + 6], [w * 0.97, y2 + 6]];
+    return { y1, y2, n, pitch, gap, boards, cleats, box, pilings, pr: Math.max(14, h * 0.035), cr: Math.max(8, h * 0.018) };
+  });
+}
+function dockClassify(px, py, w, h) {
+  const L = dockLayout(w, h);
+  for (const [x, y] of L.pilings) if (Math.hypot(px - x, py - y) < L.pr) return MATERIALS.STONE;   // concrete pilings
+  if (py < L.y1 || py > L.y2) return MATERIALS.AIR;                                                 // open water
+  if (inBox(px, py, ...L.box)) return MATERIALS.PAINT;                                              // painted dock box
+  for (const [x, y] of L.cleats) if (Math.hypot(px - x, py - y) < L.cr) return MATERIALS.TRIM;     // stainless cleats
+  const k = Math.floor((py - L.y1) / L.pitch), off = py - (L.y1 + k * L.pitch);
+  if (off > L.pitch - L.gap) return MATERIALS.AIR;                                                  // gap between boards
+  return MATERIALS.WOOD;
+}
+function drawDockClean(c, w, h) {
+  const L = dockLayout(w, h);
+  c.save();
+  const sea = c.createLinearGradient(0, 0, 0, h);
+  sea.addColorStop(0, '#0e7490'); sea.addColorStop(1, '#155e75');
+  c.fillStyle = sea; c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(224,242,254,0.18)'; c.lineWidth = 2;
+  for (let k = 0; k < 40; k++) { const x = (k * 97) % w, y = (k * 53) % h; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 20, y - 5, x + 40, y); c.stroke(); }
+  // boards: warm teak with long grain lines and a few knots
+  for (let k = 0; k < L.n; k++) {
+    const y = L.boards[k], bh = L.pitch - L.gap;
+    c.fillStyle = '#0b2530'; c.fillRect(0, y + bh, w, L.gap);                    // shadow in the gap
+    const g = c.createLinearGradient(0, y, 0, y + bh);
+    const tone = ['#b7834f', '#c08c57', '#ad7845', '#ba8650'][k % 4];
+    g.addColorStop(0, tone); g.addColorStop(1, '#9a6a3c');
+    c.fillStyle = g; c.fillRect(0, y, w, bh);
+    c.strokeStyle = 'rgba(90,55,25,0.35)'; c.lineWidth = 1;
+    for (let j = 0; j < 6; j++) {
+      const gy = y + bh * (0.12 + j * 0.15);
+      c.beginPath(); for (let x = 0; x <= w; x += 20) c.lineTo(x, gy + Math.sin(x * 0.011 + k * 2 + j) * 2.2); c.stroke();
+    }
+    for (let j = 0; j < 3; j++) { const kx = ((k * 7 + j * 13) % 17) / 17 * w; c.fillStyle = 'rgba(90,55,25,0.45)'; c.beginPath(); c.ellipse(kx, y + bh * (0.3 + j * 0.2), 7, 3, 0, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = 'rgba(55,35,18,0.6)'; for (let x = w * 0.08; x < w; x += w * 0.25) { c.fillRect(x, y + bh * 0.25, 3, 3); c.fillRect(x, y + bh * 0.7, 3, 3); } // screw heads
+  }
+  // pilings
+  for (const [x, y] of L.pilings) {
+    const g = c.createRadialGradient(x - 4, y - 4, 2, x, y, L.pr);
+    g.addColorStop(0, '#e2e8f0'); g.addColorStop(1, '#64748b');
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, L.pr, 0, Math.PI * 2); c.fill();
+  }
+  // dock box and cleats
+  const [bx, by, bw, bh] = L.box;
+  c.fillStyle = '#f8fafc'; c.fillRect(bx, by, bw, bh);
+  c.strokeStyle = '#1e3a8a'; c.lineWidth = 3; c.strokeRect(bx + 4, by + 4, bw - 8, bh - 8);
+  c.fillStyle = '#1e3a8a'; c.font = `700 ${Math.round(bh * 0.16)}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('SLIP 12', bx + bw / 2, by + bh / 2);
+  for (const [x, y] of L.cleats) {
+    c.fillStyle = '#cbd5e1'; c.beginPath(); c.ellipse(x, y, L.cr * 1.6, L.cr * 0.55, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#94a3b8'; c.beginPath(); c.arc(x, y, L.cr * 0.45, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+function setupDock(g, w, h) {
+  const L = dockLayout(w, h);
+  for (let y = 0; y < g.gh; y++) {
+    for (let x = 0; x < g.gw; x++) {
+      const i = y * g.gw + x, m = g.material[i];
+      if (m === AIR_ID) continue;
+      const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+      if (m === WOOD_ID) {
+        // grey weathering everywhere, worse toward the water's edges; algae streaks follow the grain
+        const edge = Math.min(py - L.y1, L.y2 - py) / (L.y2 - L.y1);
+        g.grime[i] = Math.min(1, 0.45 + 0.25 * vnoise(x, y, 9, 41) + 0.3 * Math.max(0, 0.25 - edge) * 4);
+        if (vnoise(x * 0.35, y * 3, 3, 43) > 0.84 - Math.max(0, 0.2 - edge) * 1.2) g.setKind(i, 7); // mostly near the water
+      }
+    }
+  }
+  // gull droppings scattered along the boards, a few near every piling
+  for (let k = 0; k < Math.round(g.size / 1100); k++) g.placeBlob(Math.random() * w, L.y1 + Math.random() * (L.y2 - L.y1), 7 + Math.random() * 9, 10);
+  for (const [x, y] of L.pilings) for (let k = 0; k < 4; k++) g.placeBlob(x + (Math.random() - 0.5) * 80, y + (y < h / 2 ? 1 : -1) * (20 + Math.random() * 50), 5 + Math.random() * 6, 10);
+  // rust bleeding from the cleats
+  for (const [x, y] of L.cleats) for (let k = 0; k < 3; k++) g.placeBlob(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 16, 6 + Math.random() * 6, 4);
+}
+
+// ---------- Contract 6, Stage 1: Two-car driveway (top-down; garage at the top, street at the bottom) ----------
+function drivewayLayout(w, h) {
+  return cached('drive' + w + 'x' + h, () => {
+    const x1 = w * 0.13, x2 = w * 0.87, y1 = h * 0.13, y2 = h * 0.97, cx = w / 2;
+    const rows = 4, slabH = (y2 - y1) / rows, jw = Math.max(5, h * 0.008);
+    const joints = { xs: [cx], ys: [] }; for (let k = 1; k < rows; k++) joints.ys.push(y1 + k * slabH);
+    const spots = [[w * 0.315, y1 + (y2 - y1) * 0.27], [w * 0.685, y1 + (y2 - y1) * 0.27]];
+    const tw = (x2 - x1) * 0.115; // wheel track offset from the car's centre line
+    const drain = [cx - w * 0.06, y2 - h * 0.075, w * 0.12, h * 0.03];
+    return { x1, x2, y1, y2, cx, rows, slabH, jw, joints, spots, tw, drain, oilR: Math.max(26, h * 0.06) };
+  });
+}
+function drivewayClassify(px, py, w, h) {
+  const L = drivewayLayout(w, h);
+  if (py < L.y1) return MATERIALS.AIR;                       // house and garage door
+  if (px < L.x1 || px > L.x2) return MATERIALS.AIR;          // lawn either side
+  if (inBox(px, py, ...L.drain)) return MATERIALS.TRIM;      // steel trench drain
+  return MATERIALS.STONE;                                     // broom-finish concrete
+}
+function drawDrivewayClean(c, w, h) {
+  const L = drivewayLayout(w, h);
+  c.save();
+  // lawn
+  const lawn = c.createLinearGradient(0, 0, w, 0);
+  lawn.addColorStop(0, '#3f7d2c'); lawn.addColorStop(0.5, '#4d8f34'); lawn.addColorStop(1, '#3f7d2c');
+  c.fillStyle = lawn; c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(190,242,100,0.25)'; c.lineWidth = 1.5;
+  for (let k = 0; k < 420; k++) { const x = hash2(k, 1, 61) * w, y = hash2(k, 2, 61) * h; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 2 - hash2(k, 3, 61) * 4, y - 6); c.stroke(); }
+  // house front and garage door
+  c.fillStyle = '#e7dcc8'; c.fillRect(0, 0, w, L.y1);
+  c.fillStyle = '#7c2d12'; c.fillRect(0, 0, w, L.y1 * 0.22);
+  const gx = L.x1 + (L.x2 - L.x1) * 0.04, gw = (L.x2 - L.x1) * 0.92, gy = L.y1 * 0.34, gh = L.y1 * 0.66;
+  c.fillStyle = '#f8fafc'; c.fillRect(gx, gy, gw, gh);
+  c.strokeStyle = 'rgba(100,116,139,0.55)'; c.lineWidth = 2;
+  for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(gx, gy + gh * k / 4); c.lineTo(gx + gw, gy + gh * k / 4); c.stroke(); }
+  for (let k = 1; k < 8; k++) { c.beginPath(); c.moveTo(gx + gw * k / 8, gy); c.lineTo(gx + gw * k / 8, gy + gh); c.stroke(); }
+  c.fillStyle = '#334155'; c.fillRect(gx, gy + gh - 3, gw, 3);
+  c.fillStyle = 'rgba(30,58,138,0.55)'; // a row of small windows in the top panel
+  for (let k = 0; k < 8; k++) c.fillRect(gx + gw * k / 8 + gw / 8 * 0.2, gy + gh * 0.05, gw / 8 * 0.6, gh / 4 * 0.6);
+  c.fillStyle = '#64748b'; c.fillRect(gx + gw / 2 - 10, gy + gh * 0.8, 20, 3); // handle
+  // concrete slabs: warm grey with a broom finish and fine speckle
+  const conc = c.createLinearGradient(0, L.y1, 0, L.y2);
+  conc.addColorStop(0, '#d6d3cd'); conc.addColorStop(1, '#c9c5bd');
+  c.fillStyle = conc; c.fillRect(L.x1, L.y1, L.x2 - L.x1, L.y2 - L.y1);
+  c.strokeStyle = 'rgba(120,113,108,0.10)'; c.lineWidth = 1;
+  for (let x = L.x1 + 3; x < L.x2; x += 4) { c.beginPath(); c.moveTo(x, L.y1); c.lineTo(x + 1, L.y2); c.stroke(); }
+  c.fillStyle = 'rgba(87,83,78,0.18)';
+  for (let k = 0; k < 1600; k++) c.fillRect(L.x1 + hash2(k, 5, 62) * (L.x2 - L.x1), L.y1 + hash2(k, 6, 62) * (L.y2 - L.y1), 1.5, 1.5);
+  // expansion joints and the slab edges
+  c.strokeStyle = 'rgba(68,64,60,0.75)'; c.lineWidth = L.jw * 0.6;
+  for (const x of L.joints.xs) { c.beginPath(); c.moveTo(x, L.y1); c.lineTo(x, L.y2); c.stroke(); }
+  for (const y of L.joints.ys) { c.beginPath(); c.moveTo(L.x1, y); c.lineTo(L.x2, y); c.stroke(); }
+  c.strokeStyle = 'rgba(41,37,36,0.35)'; c.lineWidth = 3; c.strokeRect(L.x1, L.y1, L.x2 - L.x1, L.y2 - L.y1);
+  // trench drain
+  const [dx, dy, dw, dh] = L.drain;
+  c.fillStyle = '#475569'; c.fillRect(dx, dy, dw, dh);
+  c.fillStyle = '#1e293b'; for (let x = dx + 4; x < dx + dw - 3; x += 7) c.fillRect(x, dy + 3, 3, dh - 6);
+  // kerb and street
+  c.fillStyle = '#a8a29e'; c.fillRect(0, L.y2, w, h - L.y2);
+  c.restore();
+}
+function setupDriveway(g, w, h) {
+  const L = drivewayLayout(w, h);
+  const nearJoint = (px, py) => L.joints.xs.some(x => Math.abs(px - x) < L.jw) || L.joints.ys.some(y => Math.abs(py - y) < L.jw);
+  for (let y = 0; y < g.gh; y++) for (let x = 0; x < g.gw; x++) {
+    const i = y * g.gw + x;
+    if (g.material[i] !== MATERIALS.STONE.id) continue;
+    const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+    // weathering: greyer in the middle, darker toward the lawn where water sits
+    const edge = Math.min(px - L.x1, L.x2 - px) / (L.x2 - L.x1);
+    g.grime[i] = Math.min(1, 0.5 + 0.25 * vnoise(x, y, 11, 71) + Math.max(0, 0.08 - edge) * 5);
+    if (nearJoint(px, py) && vnoise(x, y, 3, 72) > 0.42) g.setKind(i, 3);                   // moss in the joints
+    else if (edge < 0.05 && vnoise(x, y, 4, 73) > 0.45) g.setKind(i, 3);                     // black mildew along the lawn
+  }
+  // oil stains under each parking spot: a big soaked patch plus drips
+  for (const [sx, sy] of L.spots) {
+    for (let k = 0; k < 9; k++) g.placeBlob(sx + (Math.random() - 0.5) * L.oilR * 1.4, sy + (Math.random() - 0.5) * L.oilR * 0.9, L.oilR * (0.3 + Math.random() * 0.25), 4);
+    for (let k = 0; k < 6; k++) g.placeBlob(sx + (Math.random() - 0.5) * L.oilR * 3, sy + L.oilR + Math.random() * L.oilR * 3, 4 + Math.random() * 5, 4);
+  }
+  // tyre marks from the street to each spot: broken streaks along both wheel tracks
+  for (const [sx, sy] of L.spots) for (const side of [-1, 1]) {
+    const tx = sx + side * L.tw;
+    for (let py = sy + L.oilR * 0.6; py < L.y2 - 8; py += 6) {
+      if (vnoise(tx, py, 40, 74 + side) < 0.45) continue;
+      g.placeBlob(tx + Math.sin(py * 0.01) * 6, py, 3.5 + Math.random() * 2, 5);
+    }
+  }
+  // scuffed rubber is a translucent smear, not a solid black stripe
+  for (let i = 0; i < g.size; i++) if (g.stubborn[i] === 5) g.grime[i] = 0.35 + 0.25 * hash2(i, 7, 75);
+}
+
+// ---------- Contract 6, Stage 2: Brick paver patio (running bond, sand joints) ----------
+function patioLayout(w, h) {
+  return cached('patio' + w + 'x' + h, () => {
+    const y1 = h * 0.12, bh = Math.max(24, Math.round(h * 0.045)), bw = bh * 2, jw = 5;
+    const grill = [w * 0.76, y1 + (h - y1) * 0.36, Math.max(46, h * 0.1)];
+    const planters = [[w * 0.12, y1 + (h - y1) * 0.18, Math.max(26, h * 0.05)], [w * 0.12, h - (h - y1) * 0.14, Math.max(26, h * 0.05)], [w * 0.46, h - (h - y1) * 0.12, Math.max(22, h * 0.04)]];
+    return { y1, bh, bw, jw, grill, planters };
+  });
+}
+function patioJoint(px, py, L) {
+  const ry = py - L.y1, row = Math.floor(ry / L.bh);
+  if (ry - row * L.bh < L.jw) return true;
+  const off = row % 2 ? L.bw / 2 : 0, cx = (px + off) % L.bw;
+  return cx < L.jw;
+}
+function patioClassify(px, py, w, h) {
+  const L = patioLayout(w, h);
+  if (py < L.y1) return MATERIALS.AIR;                                                     // house wall and sliding door
+  for (const [x, y, r] of L.planters) if (Math.hypot(px - x, py - y) < r) return MATERIALS.AIR; // terracotta planters
+  const [gx, gy, gr] = L.grill, d = Math.hypot(px - gx, py - gy);
+  if (d < gr * 0.42) return MATERIALS.AIR;                                                 // the kettle grill itself
+  if (d < gr) return MATERIALS.STONE;                                                      // concrete grill pad
+  return patioJoint(px, py, L) ? MATERIALS.SAND : MATERIALS.STONE;                          // clay pavers and their sand joints
+}
+function drawPatioClean(c, w, h) {
+  const L = patioLayout(w, h);
+  c.save();
+  // house wall with a sliding door
+  c.fillStyle = '#d8cfc0'; c.fillRect(0, 0, w, L.y1);
+  c.fillStyle = '#94a3b8'; c.fillRect(w * 0.3, L.y1 * 0.15, w * 0.3, L.y1 * 0.85);
+  c.fillStyle = '#cbd5e1'; c.fillRect(w * 0.31, L.y1 * 0.2, w * 0.135, L.y1 * 0.8); c.fillRect(w * 0.455, L.y1 * 0.2, w * 0.135, L.y1 * 0.8);
+  // sand bed, then the pavers in running bond
+  c.fillStyle = '#d6c49a'; c.fillRect(0, L.y1, w, h - L.y1);
+  const tones = ['#a5452c', '#b4523a', '#9a3f2a', '#ad4c33', '#bf5d40', '#93402b'];
+  for (let row = 0, y = L.y1; y < h; row++, y += L.bh) {
+    const off = row % 2 ? L.bw / 2 : 0;
+    for (let x = -off; x < w; x += L.bw) {
+      const k = Math.floor(hash2(Math.round(x), row, 81) * tones.length);
+      c.fillStyle = tones[k];
+      c.fillRect(x + L.jw, y + L.jw, L.bw - L.jw, L.bh - L.jw);
+      c.fillStyle = 'rgba(255,237,213,0.10)'; c.fillRect(x + L.jw, y + L.jw, L.bw - L.jw, 2);
+      c.fillStyle = 'rgba(69,26,3,0.15)'; c.fillRect(x + L.jw, y + L.bh - 2, L.bw - L.jw, 2);
+    }
+  }
+  // grill pad and kettle grill
+  const [gx, gy, gr] = L.grill;
+  c.fillStyle = '#cfcac2'; c.beginPath(); c.arc(gx, gy, gr, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(68,64,60,0.4)'; c.lineWidth = 2; c.stroke();
+  const kg = c.createRadialGradient(gx - gr * 0.12, gy - gr * 0.12, 2, gx, gy, gr * 0.42);
+  kg.addColorStop(0, '#475569'); kg.addColorStop(1, '#0f172a');
+  c.fillStyle = kg; c.beginPath(); c.arc(gx, gy, gr * 0.42, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#94a3b8'; c.beginPath(); c.arc(gx, gy, gr * 0.07, 0, Math.PI * 2); c.fill();
+  // planters with greenery
+  for (const [x, y, r] of L.planters) {
+    const pg = c.createRadialGradient(x, y, r * 0.2, x, y, r);
+    pg.addColorStop(0, '#c2410c'); pg.addColorStop(1, '#7c2d12');
+    c.fillStyle = pg; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#3f6212'; c.beginPath(); c.arc(x, y, r * 0.78, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#65a30d';
+    for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2; c.beginPath(); c.ellipse(x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4, r * 0.28, r * 0.13, a, 0, Math.PI * 2); c.fill(); }
+  }
+  c.restore();
+}
+function setupPatio(g, w, h) {
+  const L = patioLayout(w, h);
+  for (let y = 0; y < g.gh; y++) for (let x = 0; x < g.gw; x++) {
+    const i = y * g.gw + x, m = g.material[i];
+    if (m === AIR_ID) continue;
+    const px = x * GRID_SCALE + 2, py = y * GRID_SCALE + 2;
+    // shade from the house and the planters keeps the top-left damp: greener there
+    const shade = Math.max(0, 1 - (py - L.y1) / (h * 0.5)) * Math.max(0, 1 - px / (w * 0.7));
+    g.grime[i] = Math.min(1, 0.5 + 0.25 * vnoise(x, y, 9, 91) + shade * 0.2);
+    if (m === SAND_ID && vnoise(x, y, 4, 92) > 0.62 - shade * 0.35) g.setKind(i, 3);                // moss and weeds in the joints
+    else if (m !== SAND_ID && shade > 0.35 && vnoise(x, y, 6, 93) > 0.7) g.setKind(i, 3);          // green film on shaded pavers
+  }
+  // barbecue grease: a ring of drips round the grill, heavier on the side the cook stands
+  const [gx, gy, gr] = L.grill;
+  for (let k = 0; k < 16; k++) {
+    const a = Math.PI * (0.5 + (Math.random() - 0.5) * 1.6), d = gr * (0.45 + Math.random() * 0.9);
+    g.placeBlob(gx + Math.cos(a) * d, gy + Math.sin(a) * d, 5 + Math.random() * 8, 4);
+  }
+}
+
 // ---------- Contract 3, Stage 1: Heavy-duty municipal bus ----------
 function busLayout(w, h) {
   return cached('bus' + w + 'x' + h, () => {
@@ -2633,7 +3338,14 @@ function loadStage(projectIdx, stageIdx, announce = true) {
   fluidGrid = new FluidGrimeGrid(VW, VH, stage.dirtType.startsWith('facade'), classifyCtx, stage.skyFrac || 0, stage);
   if (stage.setup) stage.setup(fluidGrid, VW, VH);
   resetStallCoach();
+  if (!nozzleAvailable(state.nozzleIdx)) state.nozzleIdx = 2; // surface cleaner on a wall stage: back to the 25°
+  buildNozzleDock();
   fluidGrid.recomputeInitial();
+  state.finale = null;
+  state.swellT = 0;
+  resetFinishHint();
+  state.beforeShot = snapshotScene();
+  state.cueIdx = 0; state.cueLog = [];
 
   // Some contracts force the weather (and lock the manual toggle)
   state.weatherLocked = stage.forceWeather !== undefined;
@@ -2731,6 +3443,14 @@ function spawnSprayParticles(x, y, nozzle) {
   const radius = nozzle.radius * lanceBonus;
   const wind = state.currentWeather.windX * 10;
 
+  if (nozzle.surface) { // the hood keeps the spray in: a little mist and grey water escape at the skirt
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2, spd = 1.5 + Math.random() * 2;
+      pushParticle({ x: x + Math.cos(a) * radius, y: y + Math.sin(a) * radius, vx: Math.cos(a) * spd + wind * 0.3, vy: Math.sin(a) * spd - 0.6,
+        life: 1, decay: 1.6, color: 'rgba(226,232,240,0.55)', size: 2 + Math.random() * 2.5 });
+    }
+    return;
+  }
   if (nozzle.isSoap) {
     for (let i = 0; i < 5; i++) { // foam bubbles drift and float
       const a = Math.random() * Math.PI * 2, d = Math.random() * radius * 0.9;
@@ -2760,14 +3480,39 @@ function spawnSprayParticles(x, y, nozzle) {
 }
 
 // Glass / trim chipping: bright shards
-function spawnShards(x, y, n) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, spd = 3 + Math.random() * 6;
-    pushParticle({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2, life: 1, g: 0.35, decay: 2.2,
-      color: Math.random() < 0.6 ? '#f8fafc' : '#bae6fd', size: 1.2 + Math.random() * 1.8 });
+function spawnShards(x, y, n, mat) {
+  // What flies off depends on the surface: glass/trim shards, joint sand grains, teak fibres
+  const pal = mat === SAND_ID ? ['#d6c49a', '#b8a47a', '#efe2bf'] : mat === WOOD_ID ? ['#c08c57', '#8a5a30', '#e2c29a'] : ['#f8fafc', '#f8fafc', '#bae6fd'];
+  const count = mat === SAND_ID ? n * 2 : n;
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2, spd = (mat === SAND_ID ? 2 : 3) + Math.random() * 6;
+    pushParticle({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2, life: 1, g: mat === SAND_ID ? 0.5 : 0.35, decay: 2.2,
+      color: pal[Math.floor(Math.random() * 3)], size: (mat === SAND_ID ? 0.9 : 1.2) + Math.random() * (mat === SAND_ID ? 1.2 : 1.8) });
   }
 }
 
+// Nearly done but stuck: spot work keeps leaving light rinse streaks below it. If the player has
+// been spraying for a while above 95% without gaining ground, and what's left is mostly light
+// streaking (not stubborn spots), suggest one top-to-bottom finishing rinse. Once per stage.
+const finishHint = { best: 0, t: 0, shown: false };
+function resetFinishHint() { finishHint.best = 0; finishHint.t = 0; finishHint.shown = false; }
+function finishHintCheck(dt, spraying) {
+  if (finishHint.shown || !fluidGrid || state.stageFinished) return false;
+  const pct = state.pctClean;
+  if (pct < 95 || pct >= 98) { finishHint.t = 0; finishHint.best = pct; return false; }
+  if (pct > finishHint.best + 0.3) { finishHint.best = pct; finishHint.t = 0; return false; }
+  if (spraying) finishHint.t += dt;
+  if (finishHint.t < 20) return false;
+  const g = fluidGrid; let dirty = 0, light = 0;
+  for (let i = 0; i < g.size; i++) if (g.grime[i] > 0.05) { dirty++; if (g.grime[i] < 0.35 && !g.stubborn[i]) light++; }
+  finishHint.t = 0;
+  if (!dirty || light / dirty < 0.6) return false; // real spots left: the scan (Tab) is the better help
+  finishHint.shown = true;
+  showToast('✨ Nearly there! Rinse water leaves light streaks below where you spray. Finish with one slow sweep from the top down.', 'tip', 7000);
+  return true;
+}
+
+const PROGRESS_CUES = [25, 50, 75, 90];
 function measureCleanliness() {
   if (!fluidGrid) return;
   let totalGrime = 0;
@@ -2780,6 +3525,19 @@ function measureCleanliness() {
 
   document.getElementById('ui-progress').style.width = `${pct}%`;
   document.getElementById('ui-pct').textContent = `${pct.toFixed(1)}%`;
+
+  // Milestone cues at 25 / 50 / 75 / 90%: a bell and a pulse on the progress readout
+  while (state.cueIdx < PROGRESS_CUES.length && pct >= PROGRESS_CUES[state.cueIdx] && !state.stageFinished) {
+    if (pct < PROGRESS_CUES[state.cueIdx] + 8) { // skip silently if a jump (e.g. resuming) passed it long ago
+      sound.playProgress(state.cueIdx);
+      const el = document.getElementById('ui-pct'), bar = document.getElementById('ui-progress').parentElement;
+      el.classList.remove('pop'); bar.classList.remove('pop'); void el.offsetWidth;
+      el.classList.add('pop'); bar.classList.add('pop');
+      el.dataset.cue = PROGRESS_CUES[state.cueIdx] + '%';
+      state.cueLog.push(PROGRESS_CUES[state.cueIdx]);
+    }
+    state.cueIdx++;
+  }
 
   if (pct >= 98 && !state.stageFinished) {
     completeCurrentStage();
@@ -2827,8 +3585,120 @@ function completeCurrentStage() {
   updateHUD();
   // Save already pointing at the NEXT stage, so a reload while the results are open resumes correctly
   saveGame({ stageIdx: hasNextStage ? state.stageIdx + 1 : state.stageIdx });
-  showResults(r, stage, proj);
+  // A short finishing rinse sweeps across the surface first, then the results open
+  state.finale = { t: 0, dur: REDUCED_MOTION ? 0.4 : 1.4, r, stage, proj, spark: 0 };
+  hideTip();
 }
+
+// Composite of the surface as it looks now (artwork, grime, damage), scaled down for the results card
+function snapshotScene() {
+  if (!fluidGrid) return null;
+  fluidGrid.renderToCanvases();
+  const w = Math.min(640, VW), h = Math.round(w * VH / VW);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.drawImage(cleanCanvas, 0, 0, w, h);
+  x.imageSmoothingEnabled = false;
+  x.drawImage(dirtCanvas, 0, 0, w, h);
+  x.imageSmoothingEnabled = true;
+  x.drawImage(damageCanvas, 0, 0, w, h);
+  return c;
+}
+
+// Finishing rinse: a bright diagonal band crosses the screen; behind it the leftover specks,
+// runoff and foam rinse away. Surface damage stays, so the after shot is honest about chips.
+function updateFinale(dt) {
+  const f = state.finale;
+  if (!f) return;
+  f.t += dt;
+  const g = fluidGrid, k = Math.min(1, f.t / f.dur);
+  const span = VW + VH * 0.5, band = f.t >= f.dur ? 1e9 : -VH * 0.5 + span * 1.15 * k; // band position along x + y/2
+  const TAIL = 60; // px behind the band where the surface is fully rinsed
+  if (g) {
+    for (let gy = 0; gy < g.gh; gy++) {
+      const lim = Math.floor((band - gy * GRID_SCALE * 0.5) / GRID_SCALE);
+      if (lim < 0) continue;
+      const row = gy * g.gw, end = Math.min(g.gw - 1, lim);
+      const done = Math.floor((band - TAIL - gy * GRID_SCALE * 0.5) / GRID_SCALE); // cells this far behind are finished
+      for (let gx = 0; gx <= end; gx++) {
+        const i = row + gx, m = gx <= done ? 0 : 0.6;
+        if (g.grime[i] > 0) { g.grime[i] *= m; if (g.grime[i] < 0.01) { g.grime[i] = 0; g.cooldown[i] = CLEAN_GRACE; } }
+        g.foam[i] *= m; g.water[i] *= m; g.sediment[i] *= m;
+      }
+    }
+  }
+  // sparkles riding the band
+  f.spark += dt;
+  while (f.spark > 0.016 && !REDUCED_MOTION) {
+    f.spark -= 0.016;
+    const y = Math.random() * VH, x = band - y * 0.5 + (Math.random() - 0.5) * 30;
+    if (x > -20 && x < VW + 20) pushParticle({ x, y, vx: (Math.random() - 0.5) * 1.5, vy: -0.6 - Math.random() * 1.2, life: 1, decay: 1.4,
+      color: Math.random() < 0.5 ? '#ffffff' : '#bae6fd', size: 1.5 + Math.random() * 2.5 });
+  }
+  if (f.t >= f.dur) {
+    state.finale = null;
+    state.afterShot = snapshotScene();
+    sound.playChime();
+    showResults(f.r, f.stage, f.proj);
+  }
+}
+
+function drawFinaleBand() {
+  const f = state.finale;
+  if (!f || REDUCED_MOTION) return;
+  const k = Math.min(1, f.t / f.dur), span = VW + VH * 0.5, band = -VH * 0.5 + span * 1.15 * k;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const w = 90;
+  const gr = ctx.createLinearGradient(band - w, 0, band + w * 0.25, 0);
+  gr.addColorStop(0, 'rgba(125,211,252,0)');
+  gr.addColorStop(0.7, 'rgba(125,211,252,0.32)');
+  gr.addColorStop(0.93, 'rgba(255,255,255,0.55)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gr;
+  ctx.transform(1, 0, -0.5, 1, 0, 0); // shear so the band slants like the sweep (x + y/2 = band)
+  ctx.fillRect(band - w, 0, w * 1.25, VH);
+  // a thin bright water line leading the sweep
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillRect(band + w * 0.17, 0, 2, VH);
+  ctx.restore();
+}
+
+// Results card: before / after with a draggable divider that eases in from the right
+const compare = { pos: 1, anim: 0, dragging: false };
+function drawCompare() {
+  const cv = document.getElementById('res-compare-cv'), b = state.beforeShot, a = state.afterShot;
+  const box = document.getElementById('res-compare');
+  if (!b || !a) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  if (cv.width !== a.width || cv.height !== a.height) { cv.width = a.width; cv.height = a.height; }
+  const x = cv.getContext('2d'), sx = Math.round(cv.width * compare.pos);
+  x.drawImage(a, 0, 0);
+  if (sx > 0) x.drawImage(b, 0, 0, sx, cv.height, 0, 0, sx, cv.height);
+  document.getElementById('res-compare-bar').style.left = (compare.pos * 100) + '%';
+}
+function startCompare() {
+  compare.pos = 1; compare.anim = performance.now();
+  drawCompare();
+  const step = now => {
+    if (compare.dragging || !compare.anim) return;
+    const k = Math.min(1, (now - compare.anim) / 1100), e = 1 - Math.pow(1 - k, 3);
+    compare.pos = 1 - 0.5 * e;
+    drawCompare();
+    if (k < 1) requestAnimationFrame(step); else compare.anim = 0;
+  };
+  requestAnimationFrame(step);
+}
+(function wireCompare() {
+  const box = document.getElementById('res-compare');
+  const at = e => { const r = box.getBoundingClientRect(); compare.pos = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); drawCompare(); };
+  box.addEventListener('pointerdown', e => { compare.dragging = true; compare.anim = 0; box.setPointerCapture(e.pointerId); at(e); e.stopPropagation(); });
+  box.addEventListener('pointermove', e => { if (compare.dragging) at(e); });
+  const end = () => { compare.dragging = false; };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+})();
 
 function showResults(r, stage, proj) {
   const name = stage.name.replace(/^Stage \d+:\s*/, '');
@@ -2850,6 +3720,7 @@ function showResults(r, stage, proj) {
     `Final cleanliness ${r.pct.toFixed(1)}% · ${starText(r.stars)} (3★ = zero damage and under 1.5× par)`;
   document.getElementById('res-next').textContent = r.hasNext ? 'Next Stage ▶' : 'Finish Contract ▶';
   openModal('results-modal');
+  startCompare();
 }
 
 function contractDone(proj) {
@@ -3033,8 +3904,10 @@ function stallAdvice(st, cur) {
   const minFrag = fragileArea ? st.minFrag : 9;
   const foamN = NOZZLES.findIndex(n => n.isSoap);
   const foamKey = state.touchInput ? 'Soft-Wash Foam' : 'Soft-Wash Foam (5)';
+  const held = cur, curName = NOZZLES[cur].name;
+  if (NOZZLES[cur].surface) cur = 2; // the cleaner rinses like the 25°: advise as if from there
   // Rinse nozzles that can't hurt this surface, weakest (widest) first
-  const order = NOZZLES.map((n, i) => i).filter(i => !NOZZLES[i].isSoap)
+  const order = NOZZLES.map((n, i) => i).filter(i => !NOZZLES[i].isSoap && nozzleAvailable(i))
     .sort((a, b) => NOZZLES[a].power - NOZZLES[b].power).filter(i => nozzleSafe(i, minFrag));
   const strongerNow = order.find(i => NOZZLES[i].power > NOZZLES[cur].power && nozzleCuts(i, thr, foamed));
   if (!foamed) {
@@ -3042,12 +3915,12 @@ function stallAdvice(st, cur) {
     const withFoam = order.find(i => NOZZLES[i].power >= NOZZLES[cur].power && nozzleCuts(i, thr, true));
     if (withFoam !== undefined && (strongerNow === undefined || fragileArea || withFoam === cur)) {
       return { n: foamN, msg: withFoam === cur
-        ? `💡 Too stubborn for a straight rinse. Pre-soak with ${foamKey}, then come back with ${nozzleLabel(cur)}.`
-        : `💡 Too stubborn for ${NOZZLES[cur].name}. Pre-soak with ${foamKey}, then rinse with ${nozzleLabel(withFoam)}.` };
+        ? `💡 Too stubborn for a straight rinse. Pre-soak with ${foamKey}, then come back with ${nozzleLabel(held)}.`
+        : `💡 Too stubborn for ${curName}. Pre-soak with ${foamKey}, then rinse with ${nozzleLabel(withFoam)}.` };
     }
   }
   if (strongerNow !== undefined) {
-    return { n: strongerNow, msg: `💡 ${NOZZLES[cur].name} can't cut this. Try ${nozzleLabel(strongerNow)}${fragileArea ? ' (safe on this surface)' : ''}.` };
+    return { n: strongerNow, msg: `💡 ${curName} can't cut this. Try ${nozzleLabel(strongerNow)}${fragileArea ? ' (safe on this surface)' : ''}.` };
   }
   const strongerFoamed = order.find(i => NOZZLES[i].power > NOZZLES[cur].power && nozzleCuts(i, thr, true));
   if (strongerFoamed !== undefined && foamed) {
@@ -3071,6 +3944,15 @@ function updateStallCoach(dt, spraying, nozzleIdx) {
   const cutting = spraying && !nz.isSoap && st && st.cut >= 6 && st.cut / st.dirty >= 0.35 && st.stalled / st.dirty < 0.75;
   stallCoach.goodT = cutting ? (stallCoach.goodT || 0) + dt : 0;
   if (stallCoach.goodT > 0.5) hideTip();
+  if (spraying && !state.stageFinished) soakHintCheck();
+  // Spraying at dirt that's under the swell: explain once in a while
+  const under = spraying && st && st.under >= 6 && st.under > st.dirty;
+  stallCoach.underT = under ? (stallCoach.underT || 0) + dt : 0;
+  if (stallCoach.underT > 0.8 && !(stallCoach.underCd > 0)) {
+    stallCoach.underT = 0; stallCoach.underCd = 20;
+    showToast('🌊 That part is underwater. Wait for the swell to drop, then work the waterline fast. The sea washes foam off when it rises.', 'tip', 5000);
+  }
+  if (stallCoach.underCd > 0) stallCoach.underCd -= dt;
   if (stallCoach.t < STALL_SECONDS || stallCoach.cooldown > 0 || state.stageFinished) return;
   stallCoach.t = 0;
   const a = stallAdvice(st, nozzleIdx);
@@ -3080,6 +3962,105 @@ function updateStallCoach(dt, spraying, nozzleIdx) {
   stallCoach.suggest = a.n;           // gently pulse the suggested nozzle in the dock
   stallCoach.suggestTimer = 6;
   buildNozzleDock();
+}
+
+// Soak ring: while the stream stalls on hard dirt that water will eventually soften enough,
+// a ring around the reticle fills to show how close the crust is to cutting.
+const soakRing = { v: 0, a: 0, on: 0 };
+function soakTarget() {
+  const st = fluidGrid && fluidGrid.stall, nz = NOZZLES[state.nozzleIdx];
+  if (!state.mouse.down || modalOpen() || nz.isSoap || !st || st.dirty < 6) return -1;
+  if (st.stalled / st.dirty < 0.3 || st.soakN < 6) return -1; // a good share of the crust here is still too hard
+  return st.soakSum / st.soakN;
+}
+function drawSoakRing(dt, r) {
+  const target = soakTarget();
+  soakRing.on = target >= 0 ? soakRing.on + dt : 0;
+  if (target >= 0) soakRing.v += (target - soakRing.v) * Math.min(1, dt * 6);
+  soakRing.a = Math.max(0, Math.min(1, soakRing.a + (target >= 0 && soakRing.on > 0.25 ? dt * 5 : -dt * 4)));
+  if (soakRing.a <= 0) { if (target < 0) soakRing.v = 0; return; }
+  const x = state.mouse.x, y = state.mouse.y, rr = r + 7;
+  ctx.save();
+  ctx.globalAlpha = soakRing.a;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#7dd3fc';
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.03, soakRing.v)); ctx.stroke();
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.8)';
+  const label = `soaking ${Math.round(soakRing.v * 100)}%`;
+  ctx.strokeText(label, x, y + rr + 15);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillText(label, x, y + rr + 15);
+  ctx.restore();
+}
+
+// First time the ring shows, explain it once (remembered across sessions)
+function soakHintCheck() {
+  if (soakRing.on < 1.0 || soakHintSeen()) return;
+  try { localStorage.setItem('hydroblast2d.soakhint', '1'); } catch (e) {}
+  soakHintSeenFlag = true;
+  showToast('💧 Water soaks the crust first: it lightens as it softens. The ring fills until it starts cutting, or foam it to go faster.', 'tip', 5500);
+  stallCoach.cooldown = Math.max(stallCoach.cooldown, 7); // let this tip be read before the nozzle advice
+  stallCoach.t = 0;
+}
+let soakHintSeenFlag = false;
+function soakHintSeen() {
+  if (!soakHintSeenFlag) { try { soakHintSeenFlag = localStorage.getItem('hydroblast2d.soakhint') === '1'; } catch (e) {} }
+  return soakHintSeenFlag;
+}
+
+// Reticle motion, smoothed: tells the spray whether it is sweeping along or across the wood grain
+const sprayMotion = { x: null, y: null, vx: 0, vy: 0, acrossT: 0, tipCd: 0 };
+function trackSprayMotion(dt) {
+  const m = state.mouse;
+  if (sprayMotion.x !== null && dt > 0) {
+    const k = Math.min(1, dt * 8);
+    sprayMotion.vx += ((m.x - sprayMotion.x) / dt - sprayMotion.vx) * k;
+    sprayMotion.vy += ((m.y - sprayMotion.y) / dt - sprayMotion.vy) * k;
+  }
+  sprayMotion.x = m.x; sprayMotion.y = m.y;
+  // Teaching moment: scrubbing up and down a teak deck for a while
+  sprayMotion.tipCd = Math.max(0, sprayMotion.tipCd - dt);
+  const onWood = fluidGrid && fluidGrid.surfaceAt(m.x, m.y).mat === WOOD_ID;
+  sprayMotion.acrossT = onWood && sprayGrain() < 0.3 ? sprayMotion.acrossT + dt : Math.max(0, sprayMotion.acrossT - dt);
+  if (sprayMotion.acrossT > 1.2 && sprayMotion.tipCd <= 0) {
+    sprayMotion.acrossT = 0; sprayMotion.tipCd = 25;
+    showToast('🪵 Teak cleans fastest along the grain: sweep side to side, not up and down. Across the grain it furs sooner.', 'tip', 5000);
+  }
+}
+function sprayGrain() {
+  if (NOZZLES[state.nozzleIdx] && NOZZLES[state.nozzleIdx].surface) return 0.5; // the spinning bar has no direction
+  const vx = Math.abs(sprayMotion.vx), vy = Math.abs(sprayMotion.vy), sp = vx + vy;
+  if (sp < 40) return 0.5; // holding still: neutral
+  const a = vx / sp;
+  return Math.max(0, Math.min(1, 0.5 + (a - 0.5) * Math.min(1, (sp - 40) / 120)));
+}
+
+// Surface cleaner reticle: a hood skirt with the spray bar spinning underneath
+let hoodSpin = 0;
+function drawSurfaceHood(dt, r) {
+  const x = state.mouse.x, y = state.mouse.y, on = state.mouse.down && !modalOpen();
+  hoodSpin = (hoodSpin + dt * (on ? 26 : 3)) % (Math.PI * 2);
+  ctx.save();
+  ctx.fillStyle = on ? 'rgba(148,163,184,0.10)' : 'rgba(148,163,184,0.06)';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(30,41,59,0.55)';
+  ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.stroke();
+  ctx.translate(x, y); ctx.rotate(hoodSpin);
+  ctx.strokeStyle = 'rgba(226,232,240,0.7)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-r * 0.86, 0); ctx.lineTo(r * 0.86, 0); ctx.stroke();
+  ctx.fillStyle = '#a78bfa';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * r * 0.86, 0, 3.5, 0, Math.PI * 2); ctx.fill(); }
+  if (on) { // motion blur of the bar
+    ctx.strokeStyle = 'rgba(186,230,253,0.25)'; ctx.lineWidth = 2;
+    for (const s of [0, Math.PI]) { ctx.beginPath(); ctx.arc(0, 0, r * 0.8, s - 0.9, s); ctx.stroke(); }
+  }
+  ctx.restore();
 }
 
 function resetStallCoach() {
@@ -3117,7 +4098,9 @@ function fmtTime(sec) {
 // Par time scales with screen area (bigger screen = more to clean)
 function parFor(stage) {
   const area = VW * VH;
-  return Math.round((STAGE_PAR[stage.id] || 90) * Math.max(0.5, Math.min(2.5, area / (1280 * 720))));
+  // The spray footprint is fixed in CSS px, so cleaning time grows with the play area.
+  // Scale par with it all the way up to a 3840x2160 window (9x) instead of stopping at 2.5x.
+  return Math.round((STAGE_PAR[stage.id] || 90) * Math.max(0.5, Math.min(9, area / (1280 * 720))));
 }
 
 function updateTimerHUD() {
@@ -3137,23 +4120,39 @@ function onSurfaceDamage(chips, nozzle) {
   const st = state.stats;
   st.etchedCells += chips;
   addShake(2.5);
-  spawnShards(state.mouse.x, state.mouse.y, Math.min(14, 4 + chips));
+  spawnShards(state.mouse.x, state.mouse.y, Math.min(14, 4 + chips), fluidGrid && fluidGrid.chipMat);
   if (st.incidents > 0 && state.stageTime - st.lastIncident < 1.2) return; // one charge per incident
   st.lastIncident = state.stageTime;
   st.incidents++;
   const cost = nozzle.impact >= 0.9 ? 15 : nozzle.impact >= 0.5 ? 10 : 5;
   st.repairPenalty += cost;
-  sound.playDamage();
+  sound.playDamage(fluidGrid && fluidGrid.chipMat);
   addShake(7);
   try { if (navigator.vibrate) navigator.vibrate(35); } catch (e) {}
-  showToast(`⚠ Surface damaged! −$${cost} repair — use the 40° White or foam near glass & trim`, true);
+  const what = { 1: 'Chipped the glass', 2: 'Scuffed the trim', 4: 'Scuffed the paint', 8: 'Etched the gelcoat', 9: 'Furred the teak', 10: 'Blew the sand out of the joints' }[fluidGrid && fluidGrid.chipMat] || 'Surface damaged';
+  const fix = fluidGrid && fluidGrid.chipMat === WOOD_ID ? 'use the 25°/40° along the grain, or foam'
+    : fluidGrid && fluidGrid.chipMat === SAND_ID ? 'keep the 0° and 15° off paver joints: use the 25°, the surface cleaner or foam'
+    : 'use the 40° White or foam on delicate surfaces';
+  showToast(`⚠ ${what}! −$${cost} repair — ${fix}`, true);
   updateRepairHUD();
 }
 
+// Attachments: the surface cleaner only shows once bought, and only runs on flat ground
+function nozzleOwned(i) {
+  const e = EQUIPMENT.find(q => q.nozzle === i);
+  return !e || e.owned;
+}
+function stageIsFlat() {
+  const st = PROJECTS[state.projectIdx] && PROJECTS[state.projectIdx].stages[state.stageIdx];
+  return !!st && !st.dirtType.startsWith('facade');
+}
+function nozzleAvailable(i) {
+  return !!NOZZLES[i] && nozzleOwned(i) && (!NOZZLES[i].surface || stageIsFlat());
+}
 function buildNozzleDock() {
   const dock = document.getElementById('nozzle-dock');
-  dock.innerHTML = NOZZLES.map((n, idx) => `
-    <button class="nozzle-btn ${idx === state.nozzleIdx ? 'active' : ''}${idx === stallCoach.suggest && idx !== state.nozzleIdx ? ' suggest' : ''}" onclick="selectNozzle(${idx})" title="${n.desc}">
+  dock.innerHTML = NOZZLES.map((n, idx) => !nozzleOwned(idx) ? '' : `
+    <button class="nozzle-btn ${idx === state.nozzleIdx ? 'active' : ''}${idx === stallCoach.suggest && idx !== state.nozzleIdx ? ' suggest' : ''}${nozzleAvailable(idx) ? '' : ' unavail'}" onclick="selectNozzle(${idx})" title="${nozzleAvailable(idx) ? n.desc : n.name + ': flat ground only (walkways, decks, docks)'}">
       <span class="nozzle-dot" style="background:${n.color}"></span>
       <span class="nozzle-name">${n.name}</span>
       <span class="nozzle-key">[${idx + 1}]${n.impact >= 0.5 ? ' <span class="nozzle-warn" title="Chips glass & trim">⚠</span>' : ''}</span>
@@ -3162,6 +4161,11 @@ function buildNozzleDock() {
 }
 
 function selectNozzle(idx) {
+  if (!nozzleOwned(idx)) return;
+  if (!nozzleAvailable(idx)) {
+    showToast(`🌀 The ${NOZZLES[idx].name} only works on flat ground: walkways, decks and docks. Use the fan tips on walls and hulls.`, 'tip', 3500);
+    return;
+  }
   const prevNozzle = state.nozzleIdx;
   state.nozzleIdx = idx;
   if (idx === stallCoach.suggest) { stallCoach.suggest = -1; stallCoach.suggestTimer = 0; }
@@ -3186,6 +4190,40 @@ function modalOpen() {
 
 function closeModals() {
   document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+  restartArmed = false;
+  const rb = document.getElementById('pause-restart'); if (rb) rb.textContent = '↺ Restart this stage';
+}
+
+// ---------- Pause menu ----------
+let restartArmed = false;
+function openPause() {
+  if (state.mode !== 'play' || modalOpen()) return;
+  const st = PROJECTS[state.projectIdx].stages[state.stageIdx];
+  document.getElementById('pause-sub').textContent = `${st.name.replace(/^Stage \d+: /, '')}: ${state.pctClean.toFixed(1)}% clean. The clock, the weather and the dirt are on hold.`;
+  openModal('pause-modal');
+}
+function restartStageClick(btn) {
+  if (!restartArmed && state.pctClean > 1) {
+    restartArmed = true;
+    btn.textContent = '⚠ Lose this stage\'s progress? Tap again';
+    return;
+  }
+  closeModals();
+  loadStage(state.projectIdx, state.stageIdx);
+  saveGame();
+}
+function goMainMenu() {
+  saveGame();
+  closeModals();
+  state.mouse.down = false;
+  sound.setSpray(false);
+  sound.setMotor(false, false, 1);
+  state.mode = 'menu';
+  ['hud-top', 'stage-hud', 'weather-hud', 'hud-bottom'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  hideTip();
+  document.getElementById('btn-continue').style.display = readSave() ? 'block' : 'none';
+  const ng = document.getElementById('btn-new'); ng.textContent = '🆕 New Game'; newGameArmed = false;
+  document.getElementById('start-menu').classList.add('open');
 }
 
 // Contracts unlock in order: finish one to open the next. A contract the player
@@ -3253,7 +4291,30 @@ function renderShopModal() {
         </button>
       </div>
     `;
-  }).join('');
+  }).join('') + '<h3 class="shop-sec">Equipment</h3>' + EQUIPMENT.map((e, idx) => `
+      <div class="card${e.owned ? ' owned' : ''}">
+        <div class="card-info">
+          <h3>${e.name}${e.owned ? ' ✓' : ''}</h3>
+          <p>${e.desc}${e.owned ? ` <b style="color:#c4b5fd">Fitted: ${state.touchInput ? 'tap its button' : `press ${e.nozzle + 1}`} on flat ground.</b>` : ''}</p>
+        </div>
+        <button class="primary" ${e.owned || state.cash < e.cost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''} onclick="buyEquipment(${idx})">
+          ${e.owned ? 'OWNED' : `Buy ($${e.cost})`}
+        </button>
+      </div>
+    `).join('');
+}
+
+function buyEquipment(idx) {
+  const e = EQUIPMENT[idx];
+  if (!e || e.owned || state.cash < e.cost) return;
+  state.cash -= e.cost;
+  e.owned = true;
+  saveGame();
+  sound.playChime();
+  updateHUD();
+  renderShopModal();
+  buildNozzleDock();
+  showToast(`🌀 ${e.name} fitted. ${state.touchInput ? 'Tap its button' : `Press ${e.nozzle + 1}`} on walkways, decks and docks for a fast, even, streak-free clean. Foam crust first.`, 'tip', 6000);
 }
 
 function buyUpgrade(idx) {
@@ -3327,6 +4388,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 function endSpray() {
   state.mouse.down = false;
+  sprayMotion.x = null; sprayMotion.vx = 0; sprayMotion.vy = 0;
   sound.setSpray(false);
 }
 window.addEventListener('pointerup', endSpray);
@@ -3335,10 +4397,12 @@ window.addEventListener('blur', endSpray);
 window.addEventListener('wheel', e => {
   if (state.mode !== 'play' || modalOpen()) return;
   const dir = e.deltaY > 0 ? 1 : -1;
-  selectNozzle((state.nozzleIdx + dir + NOZZLES.length) % NOZZLES.length);
+  let i = state.nozzleIdx;
+  for (let k = 0; k < NOZZLES.length; k++) { i = (i + dir + NOZZLES.length) % NOZZLES.length; if (nozzleAvailable(i)) break; }
+  selectNozzle(i);
 });
 window.addEventListener('keydown', e => {
-  if (e.key >= '1' && e.key <= '5' && !modalOpen()) selectNozzle(parseInt(e.key) - 1);
+  if (e.key >= '1' && e.key <= String(NOZZLES.length) && !modalOpen() && nozzleOwned(parseInt(e.key) - 1)) selectNozzle(parseInt(e.key) - 1);
   if ((e.key === 'Tab' || e.key.toLowerCase() === 'h') && state.mode === 'play' && !modalOpen()) {
     e.preventDefault(); // outside play (menus, modals) Tab moves focus as usual
     triggerDirtScan();
@@ -3346,6 +4410,8 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'w' && state.mode === 'play' && !modalOpen()) nextWeather();
   if (e.key === 'Escape') {
     if (document.getElementById('results-modal').classList.contains('open')) resultsNext(); // never strand a finished stage
+    else if (document.getElementById('start-menu').classList.contains('open')) return;  // the menu isn't a modal to close
+    else if (!modalOpen() && state.mode === 'play' && !state.stageFinished) openPause();
     else closeModals();
   }
 });
@@ -3362,29 +4428,41 @@ function loop(now) {
   ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, VW, VH);
 
+  if (state.mode !== 'play') sound.setMotor(false, false, 1);
   if (state.mode === 'menu') {
     ctx.fillStyle = '#090d13';
     ctx.fillRect(0, 0, VW, VH);
   } else if (state.mode === 'cutscene') {
     drawCutscene(dt);
   } else {
-    updateWeather(dt);
+    // Menus (pause, shop, contracts) freeze the job: no clock, no weather, no drying,
+    // regrowth or foam soaking, so a menu can't be used as free soak time either
+    const frozen = modalOpen() && !state.stageFinished;
+    if (!frozen) updateWeather(dt);
     if (!state.stageFinished && !modalOpen()) state.stageTime += dt;
 
     if (fluidGrid) {
-      if (state.mouse.down && !modalOpen()) {
+      const stg = PROJECTS[state.projectIdx].stages[state.stageIdx];
+      if (stg.update && !modalOpen()) stg.update(dt, fluidGrid, VW, VH);
+      if (state.mouse.down && !modalOpen() && !state.finale) {
         const nozzle = NOZZLES[state.nozzleIdx];
+        trackSprayMotion(dt);
         const chips = fluidGrid.applySpray(state.mouse.x, state.mouse.y, nozzle.radius, nozzle.power, nozzle.isSoap,
-          { impact: nozzle.impact || 0, rate: nozzle.rate || 1 });
+          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain(), flat: !!nozzle.surface });
         if (chips > 0) onSurfaceDamage(chips, nozzle);
         updateStallCoach(dt, true, state.nozzleIdx);
         const sf = fluidGrid.surfaceAt(state.mouse.x, state.mouse.y);
         sound.setSurface(sf.mat, sf.clean, sf.foamy);
+        sound.setGrit(nozzle.isSoap ? 0 : fluidGrid.splat.n, sf.mat);
         spawnSprayParticles(state.mouse.x, state.mouse.y, nozzle);
       }
 
       if (!(state.mouse.down && !modalOpen())) updateStallCoach(dt, false, state.nozzleIdx);
-      fluidGrid.step(dt, state.currentWeather);
+      const spraying = state.mouse.down && !modalOpen() && !state.finale;
+      if (!spraying) sound.setGrit(0, 0);
+      sound.setMotor(!modalOpen() && !state.stageFinished, spraying, UPGRADES[0].level);
+      if (!frozen) fluidGrid.step(dt, state.currentWeather);
+      updateFinale(dt);
       fluidGrid.renderToCanvases();
 
       measureTimer += dt;
@@ -3405,14 +4483,23 @@ function loop(now) {
 
     // Composite Layers: Clean Surface + Dirty Grime Mask + Wet Soap/Runoff
     ctx.drawImage(cleanCanvas, 0, 0, VW, VH);
+    const wb = !lowFx && fluidGrid && fluidGrid.wetBox;
+    if (wb) { // damp patches: smoothed upscale gives soft drying edges; only the damp area is drawn
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(fluidGrid.wetRT.c, wb.x, wb.y, wb.w, wb.h, wb.x * GRID_SCALE, wb.y * GRID_SCALE, wb.w * GRID_SCALE, wb.h * GRID_SCALE);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     ctx.imageSmoothingEnabled = false; // grime / foam grid blocks stay crisp when upscaled
     ctx.drawImage(dirtCanvas, 0, 0, VW, VH);
     ctx.drawImage(soapCanvas, 0, 0, VW, VH);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(damageCanvas, 0, 0, VW, VH);
 
+    { const stg = PROJECTS[state.projectIdx].stages[state.stageIdx]; if (stg.drawOverlay) stg.drawOverlay(ctx, VW, VH); }
     // Overcast tint and rain
     drawWeatherOverlay(dt);
+    drawFinaleBand();
 
     // Dirt Scan: dims the scene and lights every remaining dirty cell amber
     if (state.scanPulse > 0) {
@@ -3471,12 +4558,13 @@ function loop(now) {
     ctx.restore(); // end of screen-shake region; the reticle stays exactly under the cursor
 
     updatePanelPeek(state.mouse.down && !modalOpen());
+    if (state.mode === 'play') finishHintCheck(dt, state.mouse.down && !modalOpen() && !state.finale);
 
     // Custom Nozzle Reticle
     const nozzle = NOZZLES[state.nozzleIdx];
     const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
     const r = nozzle.radius * lanceBonus;
-    const risky = fluidGrid && fluidGrid.riskAt(state.mouse.x, state.mouse.y, nozzle.impact || 0);
+    const risky = fluidGrid && fluidGrid.riskAt(state.mouse.x, state.mouse.y, nozzle.impact || 0, sprayGrain());
     ctx.strokeStyle = risky ? '#f87171' : nozzle.color;
     ctx.lineWidth = 2.5;
     if (risky) ctx.setLineDash([6, 4]); // dashed red reticle = this will chip the surface
@@ -3484,6 +4572,8 @@ function loop(now) {
     ctx.arc(state.mouse.x, state.mouse.y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (nozzle.surface) drawSurfaceHood(dt, r);
+    drawSoakRing(dt, r);
     ctx.beginPath();
     ctx.arc(state.mouse.x, state.mouse.y, 3, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
