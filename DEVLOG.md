@@ -4,7 +4,7 @@ A short record of the current verified build, finished milestones, the evidence 
 The whole game is `index.html`. There is no build step, so "compiles" means the page loads with no errors.
 
 ## Current verified build
-- 2026-12-18: M1–M10 restored from the project backup bundle and pushed as `milestones-m1-m10` (PR #7, includes PR #6). M11 is `m11-hot-water-burner`, stacked on it (PR #8). Remote `main` is still `b855b9c` (PR #5) until the owner approves.
+- 2026-12-19: PRs #7 (M1–M10) and #8 (M11) merged into `main` with the owner's OK (3714194). M12 is `m12-turbo-nozzle`, cut from that `main`.
 - Milestone branches are tagged when verified (see below).
 
 ## Rules this work follows
@@ -18,6 +18,8 @@ Playwright scripts live in the project files under `tests/` (they expect the rep
 - `suite.sh`: runs every suite in three lanes, logs to `logs/`. Where Playwright's own Chromium can't be downloaded, run with `CHROME_PATH=/usr/bin/google-chrome`; `chromefix.js` (preloaded with `node -r`) points Playwright at that Chrome.
 - `burnertest.js`: hot-water burner purchase, dock toggle, grease balance, real input, fuel on the payout, stall tip, save/load
 - `burnerecon.js W H`: scripted full clears, cold + foam vs hot + foam vs toggling, with fuel and payout
+- `turbotest.js`: turbo nozzle purchase, dock fit with everything owned, cutting balance, damage rules, coach advice, real input, save/load
+- `turboecon.js W H`: scripted full clears using foam, the 0° or the turbo on stubborn blocks
 - `hullseed.js W H from to`: replays the hull scripted player over a range of seeds (shares `hullsim.js` with hulltest)
 - `soaktest.js`: soak ring, softening visuals, one-time tip, par scaling
 - `finaletest.js`: finishing rinse, before/after card, payout, save, next stage
@@ -162,6 +164,21 @@ Headless runs must stub `window.guardFrameRate = () => {}`, or software renderin
   - All 16 suites pass. Screenshots: `screenshots/hot-water-burner/`.
 - Economy (burnerecon at 1366x768, foam-first bot): hot + foam is 7% faster on the driveway, 4% faster on the patio, 31% faster on the fuel bay and 13% faster on the walkway. Fuel costs $25, $32, $47 and $54. Net payout is about even on the residence, +$167 on the fuel bay and −$54 on the walkway. That bot is far over par on the walkway, so it gets no speed bonus to offset the fuel. A bot that lights the burner only on grease blocks pays $1–20 and finishes within a few seconds of cold + foam.
 - **Unverified:** whether $800 and the fuel rate feel right to a person, and how the whoomph sounds. The bot doesn't use the 0°, so it understates the burner's real value, which is avoiding 0° damage and foam passes on oily spots.
+
+### M12: turbo nozzle (branch `m12-turbo-nozzle`)
+- New Rig Shop equipment, the **Rotating Turbo Nozzle**, costs $550. It becomes nozzle slot 7 (key 7, wheel or tap). It's a 0° stream spinning around a cone: radius 24 (the 0° is 14), power 1.05 (0° 1.25), rate 1.4 (0° 1.8). Its falloff is much flatter than a fan tip's (`1 - 0.45·d/r`), because the spinning stream sweeps the whole cone.
+- It's a hard-surface tool. Impact 0.75 chips glass and trim, etches gelcoat, furs teak and blows out paver sand. It never marks concrete or stone, and paint only scuffs once the pump is upgraded.
+- Feedback: the reticle shows the pencil jet orbiting the cone with a blurred trail while spraying (no trail with reduced motion). The spray hiss warbles at 18 Hz. The stall coach ranks it by power like any nozzle, so on crust the 15° can't cut it suggests the turbo before the 0°.
+- Equipment ownership is saved by position, so new items go at the end of `EQUIPMENT` (surface, burner, turbo). Older saves load with no turbo.
+- Evidence:
+  - turbotest passes at desktop, laptop and phone landscape (touch). It covers buying through the shop, 7 nozzles plus the burner fitting the dock (phone: 826 of 828px), key 7 and tap, real mouse input stripping tyre rubber with no damage, the damage rules on 5 materials, coach advice and save/load.
+  - All 17 suites pass. Screenshots: `screenshots/turbo-nozzle/`.
+- Balance (turboecon at 1366x768): the bot uses the 25° on loose dirt, and foam, the 0° or the turbo on stubborn blocks.
+  - The turbo finishes about as fast as foam: driveway 240s vs 255s, walkway 486 vs 490, fuel bay 581 vs 632, promenade 477 vs 476.
+  - The 0° is 1.7–5x slower (823–1500s), because its tiny footprint barely covers a block.
+  - The turbo's catch is damage. A careless bot chipped the garage door trim (68 cells) and the fuel-bay pumps (864).
+  - So the turbo is a pre-soak-free alternative to foam on hard surfaces, at the cost of precision bonuses where trim is near.
+- **Unverified:** how the warble sounds, and whether $550 is right next to the $650 cleaner and $800 burner.
 
 ## Open defects and gaps
 - The spot-chasing scripted players (hulltest, scalesim) can stall near 98% on big screens because rinse streaks re-soil concrete below the work. See M7. Their results are noisier at 1920x1080.
