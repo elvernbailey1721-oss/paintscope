@@ -900,6 +900,13 @@ class SoundEngine {
       this.isSpraying = false;
     }
     if (active && nozzle) {
+      // Turbo tip: the spinning stream warbles the hiss about 18 times a second
+      if (!this.turboLfo) {
+        this.turboLfo = this.ctx.createOscillator(); this.turboLfo.frequency.value = 18;
+        this.turboDepth = this.ctx.createGain(); this.turboDepth.gain.value = 0;
+        this.turboLfo.connect(this.turboDepth); this.turboDepth.connect(this.filterNode.frequency); this.turboLfo.start();
+      }
+      this.turboDepth.gain.setTargetAtTime(nozzle.turbo ? 420 : 0, now, 0.05);
       this.baseFreq = nozzle.freq; this.baseQ = nozzle.q;
       this.filterNode.frequency.setTargetAtTime(nozzle.freq * (this.surfFm || 1), now, 0.05);
       this.filterNode.Q.setTargetAtTime(nozzle.q, now, 0.05);
@@ -1150,7 +1157,8 @@ const NOZZLES = [
   { id: '25deg', name: '25° Green',      color: '#22c55e', radius: 42, power: 0.58, rate: 1.0, impact: 0.25, freq: 1200, q: 0.8, desc: 'All-purpose wash. Cuts soft grime; stalls on hard crust. Safe unless the pump is maxed.' },
   { id: '40deg', name: '40° White',      color: '#f8fafc', radius: 62, power: 0.45, rate: 1.0, impact: 0.1,  freq: 850,  q: 0.6, desc: 'Wide, safe rinse for glass & trim. Stalls on baked crust unless pre-soaked with foam.' },
   { id: 'soap',  name: 'Soft-Wash Foam', color: '#38bdf8', radius: 76, power: 0.05, rate: 1.0, impact: 0,    freq: 620,  q: 0.5, desc: 'Pre-soak: softens baked-on crust and boosts the next rinse. Harmless to glass.', isSoap: true },
-  { id: 'surface', name: 'Surface Cleaner', color: '#a78bfa', radius: 56, power: 0.58, rate: 0.75, impact: 0, freq: 380, q: 0.7, surface: true, desc: 'Rotary surface cleaner: a spinning bar under a hood cleans an even, streak-free swath on flat ground. Fast on loose grime; crust still needs foam. Flat ground only.' }
+  { id: 'surface', name: 'Surface Cleaner', color: '#a78bfa', radius: 56, power: 0.58, rate: 0.75, impact: 0, freq: 380, q: 0.7, surface: true, desc: 'Rotary surface cleaner: a spinning bar under a hood cleans an even, streak-free swath on flat ground. Fast on loose grime; crust still needs foam. Flat ground only.' },
+  { id: 'turbo', name: 'Turbo Nozzle', color: '#f97316', radius: 24, power: 1.05, rate: 1.4, impact: 0.75, freq: 1900, q: 1.2, turbo: true, desc: 'ROTATING 0° JET: a spinning pencil stream sweeps a cone, so it cuts tyre rubber, gum and baked crust over a wider patch than the 0°. Still CHIPS glass & trim, etches gelcoat and blows out joint sand.' }
 ];
 
 const WEATHER_STATES = [
@@ -1371,10 +1379,12 @@ const UPGRADES = [
   { id: 'lance',  name: '28ft Telescopic Carbon Extension Wand', desc: '+20% spray radius & upper-story reach', level: 1, max: 5, baseCost: 280 },
   { id: 'soap',   name: 'Downstream Chem Injector Rig', desc: 'Soft-wash foam dissolves grime 2.5x faster', level: 1, max: 4, baseCost: 220 }
 ];
-// One-off attachments bought in the Rig Shop. nozzle = the NOZZLES slot it unlocks.
+// One-off attachments bought in the Rig Shop. nozzle = the NOZZLES slot it unlocks (-1 = not a nozzle).
+// Saves store ownership by position, so new equipment goes at the end.
 const EQUIPMENT = [
   { id: 'surface', name: '20" Rotary Surface Cleaner', desc: 'A hooded spinning spray bar for walkways, decks and docks. Cleans an even swath with no streaks, much faster than a fan tip on loose grime. Flat ground only; foam crust first.', cost: 650, owned: false, nozzle: 5 },
-  { id: 'burner', name: 'Diesel Hot-Water Burner', desc: 'Heats the water to 80°C. Hot water melts grease: engine oil, gum and sunscreen come off with a safe fan tip, no foam or 0° needed, and it loosens lightly baked dirt too. Burns diesel while you spray, which comes off the payout, so switch it off for plain dirt.', cost: 800, owned: false, nozzle: -1 }
+  { id: 'burner', name: 'Diesel Hot-Water Burner', desc: 'Heats the water to 80°C. Hot water melts grease: engine oil, gum and sunscreen come off with a safe fan tip, no foam or 0° needed, and it loosens lightly baked dirt too. Burns diesel while you spray, which comes off the payout, so switch it off for plain dirt.', cost: 800, owned: false, nozzle: -1 },
+  { id: 'turbo', name: 'Rotating Turbo Nozzle', desc: 'A ceramic-seat turbo tip: a 0° stream spinning at 3,000 rpm. Strips tyre marks, gum and baked crust over twice the width of the red jet, for a little less punch. Hard surfaces only: it chips glass, trim and gelcoat and blows out paver sand.', cost: 550, owned: false, nozzle: 6 }
 ];
 const BURNER = EQUIPMENT.find(e => e.id === 'burner');
 const BURNER_FUEL = 0.15; // dollars per second of trigger time with the burner lit, at 1280x720
@@ -1801,7 +1811,8 @@ class FluidGrimeGrid {
     const rate0 = opts.rate || 1;      // cutting-speed multiplier
     const grain = opts.grain === undefined ? 0.5 : opts.grain; // 1 = sweeping along the (horizontal) wood grain, 0 = across it
     const flat = !!opts.flat; // rotary surface cleaner: even coverage under the hood, little run-off
-    const hot = !!opts.hot;   // hot-water burner lit: grease kinds soften and lose most of their extra threshold
+    const hot = !!opts.hot;
+    const turbo = !!opts.turbo; // rotating 0°: the spinning stream sweeps the whole cone, so the edge gets nearly the centre's punch   // hot-water burner lit: grease kinds soften and lose most of their extra threshold
     const lanceBonus = 1 + (UPGRADES[1].level - 1) * 0.20;
     const psiBonus = 1 + (UPGRADES[0].level - 1) * 0.25;
     const soapLevel = UPGRADES[2].level;
@@ -1831,7 +1842,7 @@ class FluidGrimeGrid {
         const dist = Math.hypot(screenX - cx, screenY - cy);
 
         if (dist < effectiveRadius) {
-          const falloff = flat ? 1 : 1 - (dist / effectiveRadius);
+          const falloff = flat ? 1 : turbo ? 1 - 0.45 * (dist / effectiveRadius) : 1 - (dist / effectiveRadius);
           const onWood = this.material[i] === WOOD_ID;
           const rate = onWood ? rate0 * (0.6 + 0.8 * grain) : rate0; // with the grain lifts dirt out of the pores
           this.water[i] += falloff * (flat ? 0.12 : 0.45);
@@ -4112,6 +4123,23 @@ function drawSurfaceHood(dt, r) {
   ctx.restore();
 }
 
+// Turbo nozzle reticle: the pencil stream orbiting the cone, with a fading trail while spraying
+let turboSpin = 0;
+function drawTurboSpin(dt, r) {
+  const x = state.mouse.x, y = state.mouse.y, on = state.mouse.down && !modalOpen();
+  turboSpin = (turboSpin + dt * (on ? 30 : 4)) % (Math.PI * 2);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(253,186,116,0.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2); ctx.stroke();
+  if (on && !REDUCED_MOTION) { // blurred trail of the spinning jet
+    ctx.strokeStyle = 'rgba(255,237,213,0.55)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.55, turboSpin - 1.6, turboSpin); ctx.stroke();
+  }
+  ctx.fillStyle = '#fff7ed';
+  ctx.beginPath(); ctx.arc(x + Math.cos(turboSpin) * r * 0.55, y + Math.sin(turboSpin) * r * 0.55, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 function resetStallCoach() {
   stallCoach.t = 0; stallCoach.cooldown = 0; stallCoach.lastMsg = ''; stallCoach.suggest = -1; stallCoach.suggestTimer = 0;
   if (fluidGrid) fluidGrid.stall = null;
@@ -4363,7 +4391,7 @@ function renderShopModal() {
       <div class="card${e.owned ? ' owned' : ''}">
         <div class="card-info">
           <h3>${e.name}${e.owned ? ' ✓' : ''}</h3>
-          <p>${e.desc}${e.owned ? ` <b style="color:#c4b5fd">${e.id === 'burner' ? `Fitted: ${state.touchInput ? 'tap 🔥 in the dock' : 'press B or click 🔥'} to switch it on or off.` : `Fitted: ${state.touchInput ? 'tap its button' : `press ${e.nozzle + 1}`} on flat ground.`}</b>` : ''}</p>
+          <p>${e.desc}${e.owned ? ` <b style="color:#c4b5fd">${e.id === 'burner' ? `Fitted: ${state.touchInput ? 'tap 🔥 in the dock' : 'press B or click 🔥'} to switch it on or off.` : `Fitted: ${state.touchInput ? 'tap its button' : `press ${e.nozzle + 1}`}${e.id === 'surface' ? ' on flat ground' : ''}.`}</b>` : ''}</p>
         </div>
         <button class="primary" ${e.owned || state.cash < e.cost ? 'disabled style="opacity:0.45;cursor:not-allowed"' : ''} onclick="buyEquipment(${idx})">
           ${e.owned ? 'OWNED' : `Buy ($${e.cost})`}
@@ -4385,6 +4413,10 @@ function buyEquipment(idx) {
   if (e.id === 'burner') {
     state.burnerOn = true; saveGame(); buildNozzleDock(); sound.playIgnite();
     showToast(`🔥 Burner lit. Hot water strips oil, gum and sunscreen with a safe fan tip. It burns diesel while you spray, so ${state.touchInput ? 'tap 🔥' : 'press B'} to run cold on plain dirt.`, 'tip', 7000);
+    return;
+  }
+  if (e.id === 'turbo') {
+    showToast(`🌪️ Turbo nozzle fitted. ${state.touchInput ? 'Tap the orange button' : 'Press 7'} for tyre marks, gum and baked crust on concrete, brick and stone. Keep it off glass, trim, boats and paver joints.`, 'tip', 6500);
     return;
   }
   showToast(`🌀 ${e.name} fitted. ${state.touchInput ? 'Tap its button' : `Press ${e.nozzle + 1}`} on walkways, decks and docks for a fast, even, streak-free clean. Foam crust first.`, 'tip', 6000);
@@ -4522,7 +4554,7 @@ function loop(now) {
         const nozzle = NOZZLES[state.nozzleIdx];
         trackSprayMotion(dt);
         const chips = fluidGrid.applySpray(state.mouse.x, state.mouse.y, nozzle.radius, nozzle.power, nozzle.isSoap,
-          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain(), flat: !!nozzle.surface, hot: burnerLit() && !nozzle.isSoap });
+          { impact: nozzle.impact || 0, rate: nozzle.rate || 1, grain: sprayGrain(), flat: !!nozzle.surface, turbo: !!nozzle.turbo, hot: burnerLit() && !nozzle.isSoap });
         if (burnerLit() && !nozzle.isSoap) { state.stats.fuel += dt * burnerFuelRate(); updateBurnerButton(); }
         if (chips > 0) onSurfaceDamage(chips, nozzle);
         updateStallCoach(dt, true, state.nozzleIdx);
@@ -4652,6 +4684,7 @@ function loop(now) {
       ctx.beginPath(); ctx.arc(state.mouse.x, state.mouse.y, r + 4, 0, Math.PI * 2); ctx.stroke();
     }
     if (nozzle.surface) drawSurfaceHood(dt, r);
+    if (nozzle.turbo) drawTurboSpin(dt, r);
     drawSoakRing(dt, r);
     ctx.beginPath();
     ctx.arc(state.mouse.x, state.mouse.y, 3, 0, Math.PI * 2);
